@@ -90,8 +90,8 @@ const RULES = [
   { id: 'DF-CONTRACT-028', stage: 'contract-content', level: 'error', summary: 'schema 契约章节数不符（schema4/5=9 章，schema6=8 章）', re: /契约应为 (?:9|8) 章/ },
   { id: 'DF-CONTRACT-029', stage: 'contract-content', level: 'error', summary: '契约缺 测试/验收.md', re: /契约缺 测试\/验收\.md|契约的 测试\/验收\.md 缺/ },
   { id: 'DF-CONTRACT-030', stage: 'contract-content', level: 'error', summary: '契约 §8 指针未指向测试验收', re: /契约 §8 指针未指向/ },
-  { id: 'DF-CONTRACT-032', stage: 'contract-content', level: 'warn', summary: 'schema5 契约 §1 缺「人读层」声明', re: /schema5 契约 §1 缺「人读层」/ },
-  { id: 'DF-CONTRACT-033', stage: 'contract-content', level: 'warn', summary: 'schema5 契约缺 §1 模块定位', re: /schema5 契约缺 §1 模块定位/ },
+  { id: 'DF-CONTRACT-032', stage: 'contract-content', level: 'warn', summary: 'schema6 契约 §1 缺「人读层」声明', re: /schema6 契约 §1 缺「人读层」/ },
+  { id: 'DF-CONTRACT-033', stage: 'contract-content', level: 'warn', summary: 'schema6 契约缺 §1 模块定位', re: /schema6 契约缺 §1 模块定位/ },
   { id: 'DF-CONTRACT-034', stage: 'contract-content', level: 'note', summary: '「人读层」声明不在 §1 首行', re: /「人读层」声明不在 §1 首行/ },
   { id: 'DF-CONTRACT-035', stage: 'contract-content', level: 'note', summary: 'schema4 存量未标「人读层」', re: /\d+ 份 schema4 契约未标「人读层」/ },
   // schema6：§9 退场 / §7 断言化（守护点+违反症状必填）。存量聚合提示的规则必须排在逐条硬规则之前

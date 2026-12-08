@@ -5,9 +5,9 @@
  * 纪律：
  *   - 只读、不抛异常；解析失败返回空字段，由上层的 rules 决定级别；
  *   - 不依赖应用技术栈/代码，只读 Markdown 文本；
- *   - **只认两代结构**（6.0.0 起，无更老格式兼容——历史格式由老版本框架负责）：
- *     schema 6 = 现行（8 章：§9 SQL 退场、§5 落点锚点、§7 守护点+违反症状必填）；
- *     schema 4/5 = 上一代（9 章含 §9 生产 SQL）——读完即迁的对象，迁移完成后删除本档。
+ *   - **只认 schema 6（8 章）**（7.0.0 起，无任何旧结构兼容）：§9 SQL 退场、§5 落点锚点、
+ *     §7 守护点+违反症状必填；schema 4/5（9 章）、schema 2/3、无标记一律「结构不支持」。
+ *     旧契约的迁移动作由 `migrate v7` 用**原文扫描**生成（不依赖本文件兼容分支）。
  */
 const fs = require('fs');
 const path = require('path');
@@ -91,21 +91,20 @@ function guardAnalysis(guard) {
   return { guardMissing: false, guardHumanOnly, guardScIds };
 }
 
-function parseInvariants(section7, opts = {}) {
+function parseInvariants(section7) {
   if (!section7) return { invariants: [], maxItemBytes: 0 };
   const rows = tableRows(section7.text);
   const invariants = [];
   for (const cells of rows) {
     const id = (cells[0] || '').trim();
-    // schema6 表：ID | 不变量 | 守护点 | 违反症状；上一代（schema4/5）表：ID | 规则 | 违反症状 | 关联接口
+    // schema6 表：ID | 不变量 | 守护点 | 违反症状
     if (!/^INV-/.test(id)) continue;
-    const guard = opts.schema6 ? (cells[2] || '') : '';
-    const symptom = opts.schema6 ? (cells[3] || '') : (cells[2] || '');
+    const guard = cells[2] || '';
+    const symptom = cells[3] || '';
     invariants.push({
       id,
       rule: cells[1] || '',
       symptom,
-      ref: opts.schema6 ? '' : (cells[3] || ''),
       guard,
       symptomMissing: isBlankCell(symptom),
       ...guardAnalysis(guard),
@@ -183,26 +182,17 @@ function analyzeContract(text, opts = {}) {
   const s5 = findSection(sections, 5);
   const s7 = findSection(sections, 7);
   const s8 = findSection(sections, 8);
-  // schema 版本：**只认两代**——`cur`（≥6，现行 8 章）与 `prev`（4/5，上一代 9 章）；
-  // 无标记 / ≤3 / 跳号版本一律「结构不支持」，不再逐版本兼容。
+  // schema 版本：**只认 schema 6**。无标记 / ≤5 一律「结构不支持」（不再有上一代兼容）。
   const schemaMatch = /<!--\s*contract-schema:\s*(\d+)\b/.exec(text);
   const schemaVersion = schemaMatch ? Number(schemaMatch[1]) : 0;
-  const schema6 = schemaVersion >= 6;
-  const prevSchema = schemaVersion === 4 || schemaVersion === 5;
-  const supported = schema6 || prevSchema;
-  const next = schemaVersion >= 5; // §1「人读层」硬要求（schema4 只汇总提示）
-  // 上一代：SQL 在 §9；现行：无 SQL 章
-  const sqlNum = prevSchema ? 9 : null;
-  const sSql = sqlNum ? findSection(sections, sqlNum) : null;
-  // schema6 仍残留 §9 SQL 章 → 结构错误（contract-content 报）
+  const supported = schemaVersion >= 6;
   const s9 = findSection(sections, 9);
-  const schema6LeftoverSql = schema6 && !!s9 && /生产环境\s*SQL|SQL\s*执行登记/.test(String(s9.title));
+  // schema6 仍残留 §9 SQL 章 → 结构错误（contract-content 报）
+  const schema6LeftoverSql = supported && !!s9 && /生产环境\s*SQL|SQL\s*执行登记/.test(String(s9.title));
   const chapterCount = sections.filter(s => s.num).length;
-  const expectedChapters = schema6 ? 8 : (prevSchema ? 9 : 0);
-  // 结构不合规/不支持（下游统一报"章节结构异常"；上一代缺 §9 由章节数判据兜底）
-  const legacy = !supported
-    || (prevSchema && !sections.some(s => s.num === 7));
-  const inv = parseInvariants(s7, { schema6 });
+  const expectedChapters = 8;
+  const legacy = !supported;
+  const inv = parseInvariants(s7);
   // 上一代的 §8 只应是指针；这里仍解析，供 check 判断“是否残留 SC”
   const sc = parseScenarios(s8, opts.moduleName);
   const ownership = parseOwnership(text, sections, opts.docRoot);
@@ -248,14 +238,9 @@ function analyzeContract(text, opts = {}) {
     v4,
     schemaVersion,
     supported,
-    prevSchema,
-    modern: supported,  // 两代契约都要求 测试/验收.md（SC 唯一事实源）
-    next,               // ≥5：§1「人读层」硬要求（schema4 只汇总提示）
-    schema6,
+    modern: supported,  // 兼容字段名：契约内容检查按 supported 判定
     expectedChapters,
     schema6LeftoverSql,
-    sqlNum,
-    sSql,
     chapterCount,
     legacy,
     scInContract: !sc.empty,

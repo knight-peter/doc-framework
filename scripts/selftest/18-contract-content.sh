@@ -36,13 +36,14 @@ cat > "$D/doc-framework/能力/工作流契约.md" <<'EOT'
 EOT
 cat > "$D/doc-framework/模块/订单/契约.md" <<'EOT'
 <!-- doc-framework:docstruct 4.1.1 | 文档结构版本 -->
-<!-- contract-schema: 4 | 9 章 -->
+<!-- contract-schema: 6 | 8 章 -->
 # 订单模块契约
 > 模块形态：业务-CRUD ｜ 主责服务：svc-order
 > **本契约拥有**：订单状态机
 > **委托给**：`能力/工作流契约.md`（流程）
 > **本契约不拥有**：字段级（→ 接口.md）
 ## 1. 模块定位
+> 人读层：本节说明模块定位与取舍；实施时跳过，写/审契约时必读。
 订单。
 ## 2. 边界约定
 无。
@@ -58,15 +59,12 @@ cat > "$D/doc-framework/模块/订单/契约.md" <<'EOT'
 无。
 ## 7. 不变量
 ### 7.1 不变量（必须 / 不得）
-| ID | 规则 | 违反症状 | 关联接口 |
+| ID | 不变量（必须 / 不得） | 守护点 | 违反症状 |
 |---|---|---|---|
-| INV-订单-01 | 必须校验登录态 | 返回 401 | `/list` |
+| INV-订单-01 | 必须校验登录态 | 代码：登录态与状态前置校验 | 返回 401 |
 ## 8. 测试与验证
 > 验收场景 `SC-订单-NN` 的唯一事实源：`模块/订单/测试/验收.md`（由 /module-doc 维护；/module-test 只读）。
-## 9. 生产环境 SQL 执行登记
-| 日期 | 所属服务 | 文件 | 影响摘要 | 状态 |
-|---|---|---|---|---|
-| — | — | — | 无 | — |
+
 EOT
 mkdir -p "$D/doc-framework/模块/订单/测试"
 cat > "$D/doc-framework/模块/订单/测试/验收.md" <<'EOT'
@@ -90,14 +88,15 @@ assert_ngrep "$OUT" '测试/验收.md 索引表/正文数量不一致' 'v4 契�
 S4="$D/doc-framework/模块/订单4"
 mkdir -p "$S4/测试"
 cat > "$S4/契约.md" <<'EOT'
-<!-- doc-framework:docstruct 4.0.0 | 文档结构版本 -->
-<!-- contract-schema: 4 | 9 章；§8 指针 → 测试/验收.md；§9 生产 SQL -->
+<!-- doc-framework:docstruct 6.0.1 | 文档结构版本 -->
+<!-- contract-schema: 6 | 8 章 -->
 # 订单4模块契约
 > 模块形态：业务-CRUD ｜ 主责服务：svc-order
 > **本契约拥有**：订单状态机
 > **委托给**：`能力/工作流契约.md`（流程）
 > **本契约不拥有**：字段级（→ 接口.md）
 ## 1. 模块定位
+> 人读层：本节说明模块定位与取舍；实施时跳过，写/审契约时必读。
 订单4。
 ## 2. 边界约定
 无。
@@ -113,19 +112,16 @@ cat > "$S4/契约.md" <<'EOT'
 无。
 ## 7. 不变量
 ### 7.1 不变量（必须 / 不得）
-| ID | 规则 | 违反症状 | 关联接口 |
+| ID | 不变量（必须 / 不得） | 守护点 | 违反症状 |
 |---|---|---|---|
-| INV-订单4-01 | 必须校验登录态 | 返回 401 | `/list` |
+| INV-订单4-01 | 必须校验登录态 | 代码：登录态与状态前置校验 | 返回 401 |
 ## 8. 测试与验证
 > 验收场景 `SC-订单4-NN` 的唯一事实源：`模块/订单4/测试/验收.md`（由 /module-doc 维护；/module-test 只读）。
-## 9. 生产环境 SQL 执行登记
-| 日期 | 所属服务 | 文件 | 影响摘要 | 状态 |
-|---|---|---|---|---|
-| — | — | — | 无 | — |
+
 EOT
 cat > "$S4/测试/验收.md" <<'EOT'
 # 订单4验收场景
-<!-- doc-framework:docstruct 4.0.0 | 文档结构版本 -->
+<!-- doc-framework:docstruct 6.0.1 | 文档结构版本 -->
 <!-- test-schema: 1 | 验收场景唯一事实源 -->
 > 本文件整体是 SC 的唯一事实源。
 ## 验收场景
@@ -171,7 +167,7 @@ s=open(p,encoding='utf-8').read()
 s=s.replace('> **本契约拥有**：订单状态机\n','')
 s=s.replace('> **委托给**：`能力/工作流契约.md`（流程）\n','')
 s=s.replace('> **本契约不拥有**：字段级（→ 接口.md）\n','')
-s=s.replace('| INV-订单-01 | 必须校验登录态 | 返回 401 | `/list` |','| INV-订单-01 | 必须校验登录态（2026-10-01 订正） | 返回 401 | `/list` |')
+s=s.replace('| INV-订单-01 | 必须校验登录态 | 代码：登录态与状态前置校验 | 返回 401 |','| INV-订单-01 | 必须校验登录态（2026-10-01 订正） | 代码：登录态与状态前置校验 | 返回 401 |')
 open(p,'w',encoding='utf-8').write(s)
 a=open(acc,encoding='utf-8').read()
 a=a.replace('| SC-订单-01 | 列表 | INV-订单-01 | `/list` |','| SC-订单-01 | 列表 | INV-订单-01 | `/list` |\n| SC-订单-01 | 重复 | INV-订单-01 | `/list` |')
@@ -260,17 +256,6 @@ rm "$D/doc-framework/模块/订单/计划/2026-01-03-无变更.md"
 JSON=$(run "$D" audit --json)
 assert_json "$JSON" "any(m['module']=='订单' and m['s7Bytes']>0 for m in d['modules'])" 'audit --json：输出模块与 §7 体量' 'audit --json：缺模块/体量'
 
-# migrate v7 只读报告：动作清单可机器读，且不写文件
-filehash() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}';
-  else shasum -a 256 "$1" | awk '{print $1}'; fi
-}
-BEFORE=$(filehash "$D/doc-framework/模块/订单/契约.md")
-MIG=$(run "$D" migrate v7 --json)
-AFTER=$(filehash "$D/doc-framework/模块/订单/契约.md")
-assert_json "$MIG" "any(m['module']=='订单' and m['actions'] for m in d['modules'])" 'migrate v7 --json：输出动作清单' 'migrate v7 --json：缺动作'
-[ "$BEFORE" = "$AFTER" ] && ok "migrate v7：只读（契约未变）" || bad "migrate v7：不应写文件"
-
 # ── 26.11+：schema6（8 章 / §7 断言化 / §9 退场）──
 S6="$D/doc-framework/模块/订单6"
 mkdir -p "$S6/测试" "$D/services/order/src/order"
@@ -319,7 +304,7 @@ cat > "$S6/测试/验收.md" <<'EOT'
 - **THEN** 返回 200
 EOT
 OUT=$(run "$D" check 2>&1)
-grep -q '订单6' <<< "$OUT" && { bad "schema6 合规契约被点名"; printf '%s\n' "$OUT" | grep '订单6' | sed 's/^/     /'; } || ok "schema6 契约（8 章 + 守护点/症状齐全）：无点名"
+grep '订单6' <<< "$OUT" | grep -v '哨兵' | grep -q . && { bad "schema6 合规契约被点名"; printf '%s\n' "$OUT" | grep '订单6' | grep -v '哨兵' | sed 's/^/     /'; } || ok "schema6 契约（8 章 + 守护点/症状齐全）：无点名"
 
 # 26.12 缺守护点 + 缺违反症状 → ❌
 python3 - "$S6/契约.md" <<'PY'

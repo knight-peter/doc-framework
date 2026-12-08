@@ -72,16 +72,14 @@ function analyzeModule(docRoot, mod) {
   if (!a.ownership.present) findings.push('缺所有权声明');
   for (const d of a.ownership.delegates) if (d.exists === false) findings.push(`委托文件不存在：${d.rel}`);
   if (a.historyHits.length) findings.push(`${a.historyHits.length} 处历史痕迹`);
-  const invLimit = a.schema6 ? 10 : 20;
+  const invLimit = 10;
   if (a.inv.invariants.length > invLimit) findings.push(`不变量 ${a.inv.invariants.length} >${invLimit}`);
-  if (a.schema6) {
-    const missSym = a.inv.invariants.filter(x => x.symptomMissing).length;
-    const missGuard = a.inv.invariants.filter(x => x.guardMissing).length;
-    if (missSym) findings.push(`§7 缺违反症状 ${missSym} 条`);
-    if (missGuard) findings.push(`§7 缺守护点 ${missGuard} 条`);
-  }
+  const missSym = a.inv.invariants.filter(x => x.symptomMissing).length;
+  const missGuard = a.inv.invariants.filter(x => x.guardMissing).length;
+  if (missSym) findings.push(`§7 缺违反症状 ${missSym} 条`);
+  if (missGuard) findings.push(`§7 缺守护点 ${missGuard} 条`);
   if (a.inv.maxItemBytes > 800) findings.push(`单条 ${a.inv.maxItemBytes}B >800`);
-  const s7Limit = a.schema6 ? 6 : 15;
+  const s7Limit = 6;
   if (a.s7Bytes > s7Limit * 1024) findings.push(`§7 ${(a.s7Bytes / 1024).toFixed(1)}KB >${s7Limit}KB`);
   if (a.totalBytes > 50 * 1024) findings.push(`总量 ${(a.totalBytes / 1024).toFixed(1)}KB >50KB`);
   if (scMissingTable) findings.push('SC 有正文无索引表');

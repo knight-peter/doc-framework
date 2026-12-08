@@ -116,19 +116,19 @@ function collect(root) {
     }
   }
 
-  // 模块契约：上一代 schema（4/5）→ 提示 migrate v7（6.0.0 起更老格式不再识别，由 check 硬报）
+  // 模块契约：非 schema6 → 提示 migrate v7（7.0.0 起只认 schema6，check 会硬报结构不支持）
   const modulesDir = path.join(docRoot, plan.NAMES.zh.dirs.modules);
-  let prevCount = 0;
+  let nonCurrent = 0;
   for (const mod of listDirs(modulesDir)) {
     const contractPath = path.join(modulesDir, mod, plan.NAMES.zh.moduleContract);
     if (!fs.existsSync(contractPath)) continue;
     const content = safeRead(contractPath);
     if (content === null) continue;
     const m = /<!--\s*contract-schema:\s*(\d+)\b/.exec(content);
-    if (m && Number(m[1]) >= 4 && Number(m[1]) < 6) prevCount++;
+    if (!m || Number(m[1]) < 6) nonCurrent++;
   }
-  if (prevCount) {
-    add('upgrade', 'note', `${prevCount} 份契约仍是上一代 schema（4/5，9 章含 §9）——行动作清单：doc-framework migrate v7`);
+  if (nonCurrent) {
+    add('upgrade', 'warn', `${nonCurrent} 份契约不是 schema6（check 会报「契约章节结构不支持」）——迁移动作清单：doc-framework migrate v7`);
   }
 
   return checks;

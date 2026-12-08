@@ -2,10 +2,10 @@
 # 用例 27：schema5 与既有闸门不打架（contract-schema 5 + capability-schema 4）
 #
 # 覆盖判据：
-#   34.1 schema5 契约不被误判为 legacy（无「章节结构异常」❌）；
-#   34.2 schema5 契约的 §8/SC 检查照常（不报「缺 SC」、audit 仍统计 SC）；
+#   34.1 schema6 契约不被误判为 legacy（无「章节结构异常」❌）；
+#   34.2 schema6 契约的 §8/SC 检查照常（不报「缺 SC」、audit 仍统计 SC）；
 #   34.3 同一份契约标回 schema4：❌ 集合与 schema5 完全一致（无回归、无假红）；
-#   34.4 schema5 契约缺「人读层」声明 → ⚠️；声明不在首行 → ℹ️；两处都合规 → 不报；
+#   34.4 schema6 契约缺「人读层」声明 → ⚠️；声明不在首行 → ℹ️；两处都合规 → 不报；
 #   34.5 migrate v6 对无标记能力契约建议的目标是 `capability-schema: 4`（不是 3）。
 
 R27="$TMP/s27"
@@ -20,35 +20,29 @@ assert_grep "$(cat "$CON")" 'contract-schema: 6' '渲染：契约模板为 schem
 OUT=$(run "$R27" check 2>&1)
 assert_ngrep "$OUT" '契约章节结构不支持' 'schema6：不误判结构异常' "schema6：误判结构异常（${OUT}）"
 assert_ngrep "$OUT" 'SC 唯一事实源）：doc-framework/模块/order/契约.md' 'schema5：不误报缺验收' "schema5：误报缺验收（${OUT}）"
-assert_ngrep "$OUT" 'schema5 契约 §1 缺「人读层」' 'schema5：人读层合规不报警' 'schema5：误报人读层缺失'
+assert_ngrep "$OUT" 'schema6 契约 §1 缺「人读层」' 'schema5：人读层合规不报警' 'schema5：误报人读层缺失'
 
 OUT=$(run "$R27" audit --module order 2>&1)
 assert_grep "$OUT" '1/2' 'audit：schema5 仍统计 SC（未静默漏检）' 'audit：schema5 被静默跳过'
 
-# ── 34.3 schema4 ↔ schema5 行为一致（均为存量 9 章；渲染产物是 schema6 8 章，对两者都是"章节数不符"）──
-python3 - "$CON" <<'PY'
+# ── 34.3 只支持 schema6：标记改成 4 / 5 → 均报「结构不支持」（无上一代兼容）──
+for v in 4 5; do
+  python3 - "$CON" "$v" <<'PYIN'
 import sys
-p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-open(p, 'w', encoding='utf-8').write(s.replace('contract-schema: 6', 'contract-schema: 4'))
-PY
-run "$R27" check 2>&1 | grep '❌' | sed 's/doc-framework\/模块\/order\/契约.md//' > "$TMP/s27-schema4.txt"
-python3 - "$CON" <<'PY'
+p, v = sys.argv[1], sys.argv[2]
+s = open(p, encoding='utf-8').read().replace('contract-schema: 6', 'contract-schema: ' + v)
+open(p, 'w', encoding='utf-8').write(s)
+PYIN
+  OUT=$(run "$R27" check 2>&1)
+  assert_grep "$OUT" '契约章节结构不支持' "schema$v：报结构不支持" "schema$v：未报结构不支持"
+  assert_grep "$OUT" "contract-schema: $v" "schema$v：消息点出版本号" "schema$v：消息未点出版本号"
+  python3 - "$CON" "$v" <<'PYIN'
 import sys
-p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-open(p, 'w', encoding='utf-8').write(s.replace('contract-schema: 4', 'contract-schema: 5'))
-PY
-run "$R27" check 2>&1 | grep '❌' | sed 's/doc-framework\/模块\/order\/契约.md//' > "$TMP/s27-schema5.txt"
-if diff -q "$TMP/s27-schema4.txt" "$TMP/s27-schema5.txt" >/dev/null; then
-  ok 'schema4/schema5：❌ 集合一致（行为无分叉）'
-else
-  bad "schema4/schema5：❌ 集合分叉（$(diff "$TMP/s27-schema4.txt" "$TMP/s27-schema5.txt" | tr '\n' ' ')）"
-fi
-# 复原为 schema6（后续 34.4 用例基于渲染产物）
-python3 - "$CON" <<'PY'
-import sys
-p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-open(p, 'w', encoding='utf-8').write(s.replace('contract-schema: 5', 'contract-schema: 6'))
-PY
+p, v = sys.argv[1], sys.argv[2]
+s = open(p, encoding='utf-8').read().replace('contract-schema: ' + v, 'contract-schema: 6')
+open(p, 'w', encoding='utf-8').write(s)
+PYIN
+done
 
 # ── 34.4 人读层声明级别 ──
 cp "$CON" "$TMP/s27-con.bak"
@@ -59,7 +53,7 @@ s = s.replace('> 人读层：本节说明模块定位与取舍；**实施时跳�
 open(p, 'w', encoding='utf-8').write(s)
 PY
 OUT=$(run "$R27" check 2>&1); CODE=$?
-assert_grep "$OUT" 'schema5 契约 §1 缺「人读层」声明行' '缺人读层：点名' '缺人读层：未点名'
+assert_grep "$OUT" 'schema6 契约 §1 缺「人读层」声明行' '缺人读层：点名' '缺人读层：未点名'
 assert_exit "$CODE" "1" '缺人读层：进退出码' '缺人读层：未进退出码'
 
 python3 - "$CON" "$TMP/s27-con.bak" <<'PY'

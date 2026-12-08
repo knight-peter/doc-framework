@@ -82,32 +82,45 @@ function legacyRefActions(docRoot) {
   return out;
 }
 
-/** v7（6.0.0）：契约 schema6——删 §9 生产 SQL 章、§5 收敛为落点锚点、§7 改断言索引（守护点+违反症状必填）。 */
-function v7Actions(a, mod, docRoot) {
+/** v7（6.0.0 → 7.0.0 唯一保留的契约迁移）：把任意旧契约**按原文扫描**生成动作清单。
+ *  为什么不复用 lib/contract.js：7.0.0 起该解析器只认 schema6——旧契约对它等于"不支持"；
+ *  迁移工具需要看到旧结构本身，所以在这里做**一次性的原文扫描**（不构成运行时兼容分支）。 */
+function v7Actions(a, mod, docRoot, text) {
   const out = [];
   if (a.schemaVersion >= 6) return out;
   out.push('标记改为 <!-- contract-schema: 6 -->（docstruct 哨兵随框架版本）');
-  if (a.prevSchema && a.sSql) {
-    const rows = a.sSql.text.split('\n').filter(l => l.trim().startsWith('|') && /\.sql/i.test(l));
+
+  // §9 生产 SQL 章（旧结构 9 章）
+  const s9 = text.split(/^##\s*9\.\s*[^\n]*\n/m)[1];
+  if (s9 !== undefined) {
+    const rows = s9.split('\n').filter(l => l.trim().startsWith('|') && /\.sql/i.test(l));
     out.push(rows.length
-      ? `删 §9 生产 SQL 章（${rows.length} 行）：唯一来源改计划 §3「执行环境」列；「待执行」行先核对有无对应计划（没有 → 补计划，module-review #27），「已执行」行凭据在 git 不留档`
+      ? `删 §9 生产 SQL 章（${rows.length} 行）：唯一来源改计划 §3「执行环境」列；「待执行」行先核对有无对应计划（没有 → 补计划），「已执行」行凭据在 git 不留档`
       : '删 §9 生产 SQL 章（空表一并删除）');
   }
+
+  // §5：列名 + 收敛
   const scope = plan.parseContractScope(docRoot, mod);
   if (scope && scope.pairs.length) {
     const hasWide = scope.pairs.some(p => p.kind === 'dir');
+    const oldHeader = /文件位置|文件路径|落点文件|落点路径/.test(
+      (text.split(/^##\s*5\./m)[1] || '').split(/^##\s*6\./m)[0] || '');
     if (scope.pairs.length > 10 || hasWide) {
-      out.push(`§5 收敛为落点锚点（当前 ${scope.pairs.length} 个路径${hasWide ? '，含目录' : ''}）：私有目录 / 文件族 glob / 每应用 ≤2 入口文件；应用根与共享层目录（domain/、mapper/、api/{域}/）不得再登记；列名「文件位置」→「落点锚点」`);
-    } else {
-      out.push('§5 列名「文件位置」→「落点锚点」（路径本身可不动）');
+      out.push(`§5 收敛为落点锚点（当前 ${scope.pairs.length} 个路径${hasWide ? '，含目录' : ''}）：私有目录 / 文件族 glob / 每应用 ≤2 入口文件；应用根与共享层目录不得再登记`);
     }
+    if (oldHeader) out.push('§5 列名「文件位置」→「落点锚点」');
   }
-  const n = a.inv.invariants.length;
-  if (n) {
-    const missSym = a.inv.invariants.filter(x => x.symptomMissing).length;
+
+  // §7：旧四列 = ID | 规则 | 违反症状 | 关联接口（原文扫描，schema6 解析器已不认旧列序）
+  const invRows = [...text.matchAll(/^\|\s*(INV-[^|]+?)\s*\|([^\n]*)$/gm)].map(m => {
+    const cells = m[2].split('|').map(c => c.trim());
+    return { id: m[1].trim(), symptom: cells[1] || '' };
+  });
+  if (invRows.length) {
+    const blank = invRows.filter(r => /^(?:—|-|–|)$/.test(r.symptom)).length;
     const parts = [];
-    if (n > 10) parts.push(`分流 ${n} → ≤10（删 §3/§4/§5 已有事实 / 可测行为转 SC / 缺陷转计划 / 实现约定转应用规范）`);
-    if (missSym) parts.push(`${missSym} 条缺违反症状`);
+    if (invRows.length > 10) parts.push(`分流 ${invRows.length} → ≤10（删 §3/§4/§5 已有事实 / 可测行为转 SC / 缺陷转计划 / 实现约定转应用规范）`);
+    if (blank) parts.push(`${blank} 条缺违反症状`);
     parts.push('表头改「ID | 不变量（必须/不得）| 守护点 | 违反症状」（守护点=SC/代码/机器检查，人工只能附加）');
     out.push(`§7 断言化：${parts.join('；')}`);
   }
@@ -166,7 +179,7 @@ function migrate(argv = []) {
     let text;
     try { text = fs.readFileSync(file, 'utf-8'); } catch { continue; }
     const a = contract.analyzeContract(text, { docRoot, moduleName: mod });
-    const actions = v7Actions(a, mod, docRoot);
+    const actions = v7Actions(a, mod, docRoot, text);
     if (actions.length) rows.push({ module: mod, bytes: a.totalBytes, actions });
   }
   if (flags['--json']) { console.log(JSON.stringify({ version: ver, docRoot: docLabel, modules: rows }, null, 2)); return 0; }

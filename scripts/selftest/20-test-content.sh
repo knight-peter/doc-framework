@@ -25,14 +25,15 @@ D="$TMP/test-content-dir"
 mk_project "$D"
 mkdir -p "$D/doc-framework/模块/订单/测试"
 cat > "$D/doc-framework/模块/订单/契约.md" <<'EOT'
-<!-- doc-framework:docstruct 4.0.0 | 文档结构版本 -->
-<!-- contract-schema: 4 | 9 章；§8 指针 → 测试/验收.md；§9 生产 SQL -->
+<!-- doc-framework:docstruct 6.0.1 | 文档结构版本 -->
+<!-- contract-schema: 6 | 8 章 -->
 # 订单模块契约
 > 模块形态：业务-CRUD ｜ 主责服务：svc-order
 > **本契约拥有**：订单状态机
 > **委托给**：`模块/订单/测试/验收.md`（验收场景）
 > **本契约不拥有**：字段级（→ 接口.md）、变更史（→ git）
 ## 1. 模块定位
+> 人读层：本节说明模块定位与取舍；实施时跳过，写/审契约时必读。
 订单。
 ## 2. 边界约定
 无。
@@ -43,25 +44,22 @@ cat > "$D/doc-framework/模块/订单/契约.md" <<'EOT'
 |---|---|---|
 | GET | `/list` | 列表 |
 ## 5. 应用落点
-| 应用 | 页面结构 | 文件位置 | 权限控制方式 | 差异说明 |
+| 应用 | 页面结构 | 落点锚点 | 权限控制方式 | 差异说明 |
 |---|---|---|---|---|
 | svc-order（主责） | — | `services/order/src/A.java` | 登录态 | 业务真相 |
 ## 6. 标杆参考
 无。
 ## 7. 不变量
-| ID | 规则 | 违反症状 | 关联接口 |
+| ID | 不变量（必须 / 不得） | 守护点 | 违反症状 |
 |---|---|---|---|
-| INV-订单-01 | 必须校验登录态 | 返回 401 | `/list` |
+| INV-订单-01 | 必须校验登录态 | 代码：登录态与状态前置校验 | 返回 401 |
 ## 8. 测试与验证
 > 验收场景 `SC-订单-NN` 的唯一事实源：`模块/订单/测试/验收.md`。
-## 9. 生产环境 SQL 执行登记
-| 日期 | 所属服务 | 文件 | 影响摘要 | 状态 |
-|---|---|---|---|---|
-| — | — | — | 无 | — |
+
 EOT
 cat > "$D/doc-framework/模块/订单/测试/验收.md" <<'EOT'
 # 订单验收场景
-<!-- doc-framework:docstruct 4.0.0 | 文档结构版本 -->
+<!-- doc-framework:docstruct 6.0.1 | 文档结构版本 -->
 <!-- test-schema: 1 | 验收场景唯一事实源 -->
 ## 验收场景
 | ID | 场景短名 | 关联 INV | 对应接口 |
@@ -73,7 +71,7 @@ cat > "$D/doc-framework/模块/订单/测试/验收.md" <<'EOT'
 EOT
 cat > "$D/doc-framework/模块/订单/测试/方案.md" <<'EOT'
 # 订单测试方案
-<!-- doc-framework:docstruct 4.0.0 | 文档结构版本 -->
+<!-- doc-framework:docstruct 6.0.1 | 文档结构版本 -->
 <!-- test-schema: 1 | 测试方案 -->
 ## 1. 测试目标
 列表可用。
@@ -107,7 +105,7 @@ cat > "$D/doc-framework/模块/订单/测试/方案.md" <<'EOT'
 EOT
 cat > "$D/doc-framework/模块/订单/测试/接口层_测试.md" <<'EOT'
 # 订单 · 接口层测试
-<!-- doc-framework:docstruct 4.0.0 | 文档结构版本 -->
+<!-- doc-framework:docstruct 6.0.1 | 文档结构版本 -->
 <!-- test-schema: 1 | 主题测试 -->
 > 覆盖 SC：SC-订单-01
 > 执行：/module-test 测试/接口层_测试.md
@@ -207,7 +205,7 @@ cp "$D/acc.bak3" "$D/doc-framework/模块/订单/测试/验收.md"
 mkdir -p "$D/doc-framework/模块/订单/计划"
 cat > "$D/doc-framework/模块/订单/计划/2026-01-01-测试归属.md" <<'EOT'
 # 2026-01-01 测试归属
-<!-- doc-framework:docstruct 4.0.0 | 文档结构版本 -->
+<!-- doc-framework:docstruct 6.0.1 | 文档结构版本 -->
 > 依据模块契约：`doc-framework/模块/订单/契约.md`
 > 计划形态：完整
 > 状态：待审核
