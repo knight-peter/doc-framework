@@ -85,6 +85,9 @@ function stageContractContent(ctx, registry) {
     if (a.legacy) {
       report(`契约章节结构不支持（当前 ${a.chapterCount} 章、` + (a.schemaVersion ? `contract-schema: ${a.schemaVersion}` : '无 schema 标记')
         + `；只支持 schema6 = 8 章无 §9）：${rel}——迁移动作跑 doc-framework migrate v7`, hard);
+      // 结构不支持时**只报这一条**：继续跑 schema6 内容判据会按旧列序误读，
+      // 产生"缺守护点/缺症状"等错误指向（每份契约 ×3~4 条噪声，迁移期严重干扰）。
+      continue;
     }
     if (a.schema6LeftoverSql) {
       report(`schema6 契约不得再含 §9 生产 SQL 章（已退场，SQL 唯一来源是计划 §3「执行环境」列）：${rel}——整章删除`, true);
