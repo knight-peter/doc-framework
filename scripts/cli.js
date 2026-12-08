@@ -12,7 +12,7 @@
  *   doc-framework show <计划路径>          —— 查看单个计划的结构化视图
  *   doc-framework doctor                  —— 安装 / 升级健康检查（只读，不替代 check）
  *   doc-framework audit [--module <名>] [--all] [--json] [--plan <计划>]  —— 契约健康/能力契约/按计划净增长报告（只读）
- *   doc-framework migrate v4|v5|v6 [--dry-run] [--json]  —— v4/v5/v6 迁移动作清单（只读；不自动改写契约）
+ *   doc-framework migrate v6|v7 [--dry-run] [--json]  —— 迁移动作清单（只读；v6 能力契约单命名+RULE 编号 / v7 契约 schema6）
  *   doc-framework template <模板>          —— 打印官方模板（只读，未装依赖也能取）
  *   doc-framework --help                  —— 帮助
  *
@@ -84,12 +84,15 @@ function help() {
       --orphans      只列"缺契约且无在途计划"的模块（代码是否存在需人工确认）
       --all          包含已完成/已废弃（批量归档必需；归档计划需路径直达）   --json  机器可读（experimental）
       --root <项目根> 指定项目根（默认从 cwd 向上查找 doc-framework/）
+  doc-framework list --prod-sql [--since <tag>] [--json]   生产待执行 SQL 清单（只读现算：
+      数据源=全部计划 §3 的「执行环境=生产+开发」行；执行证据=计划合并提交是否进 prod-* tag）
   doc-framework list --explore [--state <状态>]  聚合探索记录（探索/=进行中含待消费，探索/归档/=已归档；
       状态：探索中/已定案/已使用/已作废）   --json  机器可读（experimental）
   doc-framework template --list [--json] | template <模板>  打印官方模板（未装依赖也能取；stdout）
   doc-framework doctor [--root <项目根>] [--json] 安装 / 升级健康检查（只读；不替代 check）
   doc-framework audit [--module <名>] [--all] [--json] [--plan <计划>] [--root <项目根>] 契约健康/能力契约/按计划净增长报告（只读；不替代 check）
   doc-framework map <路径> [--root <项目根>] [--json]  路径反查：归哪个模块 / 该读哪份契约 / §5 第几行 / 相关 INV
+  doc-framework map --module <名> [--root <项目根>] [--json]  正查：模块 §5 落点锚点 → 命中文件清单（现算，不落盘）
   doc-framework map --uncovered [--app <标识>] [--root <项目根>] [--json]  未被契约 §5 覆盖的 git 跟踪文件（按目录聚合；只读）
   doc-framework show <计划路径> [--json] [--root <项目根>]  查看单个计划：状态/形态/依据/语义增量与合并状态/表态/白名单/文件清单/进度
   安装 / 同步 / 校验 / 查询命令接受 --root <项目根>；template 与项目无关，不接受 --root。默认从 cwd 向上查找 doc-framework/。

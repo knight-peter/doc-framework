@@ -72,6 +72,10 @@ function stagePlanHealth(ctx, registry) {
 function checkShape(p) {
   const issues = [];
   const notes = [];
+  // 缺「计划形态」行：6.0.0 起硬报（模板必填；无此行时形态判据整体失效，不能静默按完整处理）
+  if (!p.hasShapeLine) {
+    issues.push(`❌ 计划缺「计划形态」行（完整 / 轻量 必标）：${p.rel}`);
+  }
   // 写了「计划形态」行但值认不出（含未渲染占位符）：不能静默按完整处理，否则形态判据整体失效
   if (p.hasShapeLine && !p.shape) {
     issues.push(`❌ 计划形态值无法识别（只认 完整 / 轻量）：${p.rel}`);
@@ -148,12 +152,7 @@ function checkContractModel(ctx, p, proxy) {
           }
         } else if (!p.contractRefs.length && !p.evidence.raw) {
   // 既无契约引用、也无探索记录 → 计划没有约束来源（模板必填其一）。
-  // 无「计划形态」行的旧计划视为存量历史，不拦；显式形态的新计划必须补。
-    if (p.hasShapeLine) {
-      issues.push(`❌ 计划缺「依据模块契约」（存量模块必须引用契约）且无「依据探索记录」（待实现模块必填）：${p.rel}`);
-    } else {
-      notes.push(`ℹ️ 旧格式计划（无「计划形态」行）缺「依据模块契约」/「依据探索记录」——不拦；新计划请补：${p.rel}`);
-    }
+    issues.push(`❌ 计划缺「依据模块契约」（存量模块必须引用契约）且无「依据探索记录」（待实现模块必填）：${p.rel}`);
         }
 
   // 设计文档 §7.5 软判据：清单文件 ≥50% 已存在 → 疑似存量模块（提示人工确认，不硬拦）
@@ -231,13 +230,8 @@ function checkMergeState(p, proxy) {
       + `${p.rel}（渲染模板后重跑；合法内容请用单花括号记法）`);
         }
   if (!isLight && !p.delta.hasSection) {
-    if (p.hasShapeLine) {
-      // 显式写了「计划形态：完整」却缺节 = 模板渲染不完整 / 手写漏节 → 硬错
-      issues.push(`❌ 完整形态计划缺「语义增量」节（该项不存在于模板之外；纯实现改动应写"无（纯实现改动）"并标 \`无需合并\`）：${p.rel}`);
-    } else {
-      // 无「计划形态」行 = v2.1 及更早的旧计划：原地保留、只提示，不让升级把存量项目一次性刷红
-      notes.push(`ℹ️ 旧格式计划（无「计划形态」行）缺「语义增量」节——v2.1 及更早不拦；新计划请补：${p.rel}`);
-    }
+    // 完整形态缺节 = 模板渲染不完整 / 手写漏节 → 硬错（缺「计划形态」行已由 checkShape 硬报）
+    issues.push(`❌ 完整形态计划缺「语义增量」节（该项不存在于模板之外；纯实现改动应写"无（纯实现改动）"并标 \`无需合并\`）：${p.rel}`);
   }
   return { issues, notes };
 }
@@ -249,11 +243,7 @@ function checkOwnership(p, registry, docExempt) {
   const stanceApps = Object.keys(p.stances);
   if (registry) {
     if (!stanceApps.length && p.shape !== 'light') {
-      if (p.hasShapeLine) {
-        issues.push(`❌ 计划缺「逐应用表态」表（完整形态必备；漏表态 = 漏改）：${p.rel}`);
-      } else {
-        notes.push(`ℹ️ 旧格式计划（无「计划形态」行）缺「逐应用表态」表——v2.0 及更早不拦；新计划请补：${p.rel}`);
-      }
+      issues.push(`❌ 计划缺「逐应用表态」表（完整形态必备；漏表态 = 漏改）：${p.rel}`);
     }
     for (const appId of stanceApps) {
       if (!registry.some(a => a.id === appId)) {
@@ -291,11 +281,11 @@ function checkOwnership(p, registry, docExempt) {
     }
   }
 
-  // SQL 执行环境：**只有「含生产」的行才该登记契约 SQL 章（schema4 §9 / schema2 §10）**（生产发布要人工再执行一遍）；
-  // 缺标注时无法判断 ⇒「仅开发」的造数/修数脚本会被误登进 SQL 章。ℹ️ 级（存量计划的旧三列表格只提示、不拦）。
+  // SQL 执行环境：**只有「含生产」的行才随上线执行**（生产发布要人工再执行一遍）；schema6 起
+  // 契约不再登记生产 SQL——**本列就是唯一来源**，缺标注 ⇒ 待上线清单（list --prod-sql）被污染 ⇒ ⚠️ 进退出码。
   for (const [sqlFile, env] of p.sqlEnv) {
     if (!env) {
-      notes.push(`ℹ️ SQL 行缺「执行环境」标注（生产+开发 / 仅开发），无法判断是否该登契约 SQL 章（schema4 §9 / schema2 §10）：${sqlFile}（${p.rel}）`);
+      issues.push(`⚠️ SQL 行缺「执行环境」标注（生产+开发 / 仅开发）：${sqlFile}（${p.rel}）——schema6 起契约不再登记生产 SQL，本列是唯一来源（list --prod-sql 据此现算待上线清单）`);
     }
   }
   return { issues, notes };
@@ -307,7 +297,7 @@ function checkTasks(p) {
   const notes = [];
   // 任务门槛：**带勾选框的行 = AI 可执行可验证的任务**——只有它们计入进度、未勾选才阻塞「已完成」。
   // 人工/平台侧步骤写成**不带勾选框**的登记行（`- 5.2 【人工·生产】重新部署后端`）：只显示、不阻塞。
-  // 登记行不承担跨文档索引职责：生产待执行 SQL 的长期家是计划 §3 的 `生产+开发` 标注 + 契约 SQL 章（schema4 §9 / schema2 §10）。
+  // 登记行不承担跨文档索引职责：生产待执行 SQL 的唯一来源是计划 §3 的 `生产+开发` 标注（schema6 起契约不再登记 SQL 章）。
   // 向后兼容：v2.9.0 的 `- [ ] 【人工·…】` 仍是勾选行 ⇒ 行为与改前完全一致（未勾选照旧阻塞），只多一条 ℹ️。
   const tk = p.tasks;
   if (tk.total > 0 && p.state === '已完成' && tk.open.length) {

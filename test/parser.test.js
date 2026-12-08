@@ -113,26 +113,38 @@ test('parseChecklist：勾选行计入进度，登记行不计入，围栏里的
   assert.deepEqual(t.misplacedHuman, ['6.1']);
 });
 
-test('parseContractScope：§5 应用与文件位置（应用根相对 / 仓库根相对）', () => {
+test('parseContractScope：§5 应用与落点锚点（应用根相对 / 仓库根相对；含锚点类型）', () => {
   const root = tempRoot();
   const docRoot = path.join(root, 'doc-framework');
   write(path.join(docRoot, '模块/订单/契约.md'), [
     '# 订单契约',
     '## 5. 应用落点',
-    '| 应用 | 页面结构 | 文件位置 | 说明 |',
+    '| 应用 | 页面结构 | 落点锚点 | 说明 |',
     '|---|---|---|---|',
-    '| svc-order（主责） | — | `services/order/src/A.java` | 真相 |',
+    '| svc-order（主责） | — | `services/order/src/order/`、`services/order/src/**/*Order*` | 真相 |',
     '| app-web | 列表页 | `views/order/List.vue` | 端 |',
   ].join('\n'));
   const s = plan.parseContractScope(docRoot, '订单');
   assert.ok(s);
   assert.deepEqual(s.apps, ['svc-order', 'app-web']);
   // line = §5 节内 1-based 行号（map 输出用）：header=1、sep=2、首行数据=3
+  // kind：以 `/` 结尾 → dir；含 `*` → glob；否则 → file；anchor 保留原始 token（含尾部 /）
   assert.deepEqual(s.pairs, [
-    { app: 'svc-order', path: 'services/order/src/A.java', line: 3 },
-    { app: 'app-web', path: 'views/order/List.vue', line: 4 },
+    { app: 'svc-order', path: 'services/order/src/order', kind: 'dir', anchor: 'services/order/src/order/', line: 3 },
+    { app: 'svc-order', path: 'services/order/src/**/*Order*', kind: 'glob', anchor: 'services/order/src/**/*Order*', line: 3 },
+    { app: 'app-web', path: 'views/order/List.vue', kind: 'file', anchor: 'views/order/List.vue', line: 4 },
   ]);
-  assert.deepEqual(s.paths, ['services/order/src/A.java', 'views/order/List.vue']);
+  assert.deepEqual(s.paths, ['services/order/src/order', 'services/order/src/**/*Order*', 'views/order/List.vue']);
+  // 存量列名「文件位置」仍识别（双列名兼容，存量契约不改列名也能解析）
+  write(path.join(docRoot, '模块/库存/契约.md'), [
+    '# 库存契约',
+    '## 5. 应用落点',
+    '| 应用 | 文件位置 | 说明 |',
+    '|---|---|---|',
+    '| svc-order | `services/order/src/stock/A.java` | 真相 |',
+  ].join('\n'));
+  const s2 = plan.parseContractScope(docRoot, '库存');
+  assert.deepEqual(s2.pairs.map(p => p.path), ['services/order/src/stock/A.java']);
 });
 
 test('findPlaceholders：CJK 边界 U+9FA6 / U+9FFF 都要报，围栏/行内不算', () => {
@@ -232,8 +244,8 @@ test('parsePlan：变更文件清单的单个文件名含「应用」不被误�
   assert.ok(p.fileList.has('文件A.java'));
 });
 
-test('rules：旧格式/归档的规则优先级与级别前缀', () => {
-  assert.equal(rules.ruleFor('plan-health', 'ℹ️ 旧格式计划（无「计划形态」行）缺「依据模块契约」').id, 'DF-PLAN-031');
+test('rules：归档/计划形态的规则优先级与级别前缀', () => {
+  assert.equal(rules.ruleFor('plan-health', '❌ 计划缺「计划形态」行（完整 / 轻量 必标）').id, 'DF-PLAN-031');
   assert.equal(rules.ruleFor('plan-health', '❌ 归档计划「已完成」但语义增量未合并').id, 'DF-PLAN-030');
   assert.equal(rules.ruleFor('plan-health', '❌ 计划「已完成」但语义增量未合并').id, 'DF-PLAN-016');
   assert.equal(rules.ruleFor('standards', 'ℹ️ 应用规范 x 有 12 个 ### 小节（>8）').id, 'DF-STD-003');

@@ -57,6 +57,11 @@ const RULES = [
   { id: 'DF-CONTRACT-004', stage: 'contract-health', level: 'note', summary: '§5 应用落点为空', re: /应用落点」为空/ },
   { id: 'DF-CONTRACT-005', stage: 'contract-health', level: 'note', summary: '§5 有路径但无应用列', re: /没有应用列/ },
   { id: 'DF-CONTRACT-006', stage: 'contract-health', level: 'note', summary: '缺应用清单，§5 核对跳过', re: /档案无「应用清单」，契约 §5 落点核对跳过/ },
+  // 2.4 schema6 锚点纪律（宽度/共享/预算；存量契约不启用）
+  { id: 'DF-CONTRACT-043', stage: 'contract-health', level: 'note', summary: '§5 glob 锚点无命中', re: /落点锚点（glob）无命中/ },
+  { id: 'DF-CONTRACT-044', stage: 'contract-health', level: 'note', summary: '§5 锚点过宽（>50 文件）', re: /锚点过宽/ },
+  { id: 'DF-CONTRACT-045', stage: 'contract-health', level: 'note', summary: '§5 目录锚点被多模块声明', re: /目录锚点被多个模块声明/ },
+  { id: 'DF-CONTRACT-046', stage: 'contract-health', level: 'note', summary: '§5 锚点预算超限', re: /锚点 \d+ 个 >/ },
 
   // 2.45 L0 一致性（§4 模块索引表 ↔ 模块目录 ↔ §5 全景图）
   //   判级：静默失败硬（模块不可路由）、显性失败软（索引指向空气）——见 plan §D11。
@@ -67,14 +72,12 @@ const RULES = [
   { id: 'DF-L0-005', stage: 'l0-index', level: 'note', summary: '§4 模块索引表解析为空', re: /「模块索引表」解析为空/ },
 
   // 2.6 契约内容健康（所有权/§7/SC/历史/能力索引）
-  { id: 'DF-CONTRACT-007', stage: 'contract-content', level: 'note', summary: '契约章节结构不是 10 章', re: /契约章节结构不是 10 章/ },
   { id: 'DF-CONTRACT-008', stage: 'contract-content', level: 'note', summary: '契约缺所有权声明', re: /缺「本契约拥有/ },
   { id: 'DF-CONTRACT-009', stage: 'contract-content', level: 'error', summary: '契约委托文件不存在', re: /「委托给」指向的文件不存在/ },
   { id: 'DF-CONTRACT-010', stage: 'contract-content', level: 'error', summary: '§7 ID 重复', re: /§7 ID 重复/ },
   { id: 'DF-CONTRACT-011', stage: 'contract-content', level: 'error', summary: '§7 ID 命名不合规', re: /§7 ID 不是/ },
   { id: 'DF-CONTRACT-012', stage: 'contract-content', level: 'error', summary: 'v4 契约缺 §7 INV 表', re: /v4 契约 §7 缺 INV/ },
   { id: 'DF-CONTRACT-013', stage: 'contract-content', level: 'note', summary: '§7 条数/体量超预算', re: /§7 (?:不变量|陷阱|单条|\d+\.\dKB)/ },
-  { id: 'DF-CONTRACT-014', stage: 'contract-content', level: 'error', summary: 'SC 索引/正文不完整', re: /§8\.2 (?:有 SC 正文但无索引表|索引表\/正文数量不一致|ID 重复|正文 ID 不是)/ },
   { id: 'DF-CONTRACT-015', stage: 'contract-content', level: 'note', summary: '契约含脆弱 §7-n 引用', re: /脆弱引用「§7-n」/ },
   { id: 'DF-CONTRACT-016', stage: 'contract-content', level: 'note', summary: '§5 单元格超预算', re: /§5 单元格/ },
   { id: 'DF-CONTRACT-017', stage: 'contract-content', level: 'note', summary: '平台能力契约缺消费者/失败模式', re: /平台能力契约缺/ },
@@ -83,23 +86,28 @@ const RULES = [
   { id: 'DF-CONTRACT-020', stage: 'contract-content', level: 'note', summary: '契约总量超预算', re: /契约总量 .* >50KB/ },
   { id: 'DF-CONTRACT-021', stage: 'contract-content', level: 'note', summary: '能力契约消费者 <2', re: /能力契约消费者 <2/ },
   { id: 'DF-CONTRACT-022', stage: 'contract-content', level: 'note', summary: '能力契约主责与头部不一致', re: /能力契约主责与能力契约头部不一致/ },
-  { id: 'DF-CONTRACT-025', stage: 'contract-content', level: 'error', summary: '新契约出现 TRAP', re: /新契约出现 TRAP/ },
-  { id: 'DF-CONTRACT-026', stage: 'contract-content', level: 'note', summary: '存量契约含 TRAP（迁移期）', re: /存量契约含 TRAP/ },
-  { id: 'DF-CONTRACT-027', stage: 'contract-content', level: 'error', summary: 'schema4 契约 §8 残留 SC', re: /schema4 契约 §8 只能是指针/ },
-  { id: 'DF-CONTRACT-028', stage: 'contract-content', level: 'error', summary: 'schema4 契约不是 9 章', re: /schema4 契约应为 9 章/ },
-  { id: 'DF-CONTRACT-029', stage: 'contract-content', level: 'error', summary: 'schema4 契约缺 测试/验收.md', re: /schema4 契约缺 测试\/验收\.md|schema4 契约的 测试\/验收\.md 缺/ },
-  { id: 'DF-CONTRACT-030', stage: 'contract-content', level: 'error', summary: 'schema4 契约 §8 指针未指向测试验收', re: /schema4 契约 §8 指针未指向/ },
-  { id: 'DF-CONTRACT-031', stage: 'contract-content', level: 'error', summary: '契约使用未发布的 schema3', re: /契约使用未发布的 schema3/ },
+  { id: 'DF-CONTRACT-027', stage: 'contract-content', level: 'error', summary: '契约 §8 残留 SC', re: /契约 §8 只能是指针/ },
+  { id: 'DF-CONTRACT-028', stage: 'contract-content', level: 'error', summary: 'schema 契约章节数不符（schema4/5=9 章，schema6=8 章）', re: /契约应为 (?:9|8) 章/ },
+  { id: 'DF-CONTRACT-029', stage: 'contract-content', level: 'error', summary: '契约缺 测试/验收.md', re: /契约缺 测试\/验收\.md|契约的 测试\/验收\.md 缺/ },
+  { id: 'DF-CONTRACT-030', stage: 'contract-content', level: 'error', summary: '契约 §8 指针未指向测试验收', re: /契约 §8 指针未指向/ },
   { id: 'DF-CONTRACT-032', stage: 'contract-content', level: 'warn', summary: 'schema5 契约 §1 缺「人读层」声明', re: /schema5 契约 §1 缺「人读层」/ },
   { id: 'DF-CONTRACT-033', stage: 'contract-content', level: 'warn', summary: 'schema5 契约缺 §1 模块定位', re: /schema5 契约缺 §1 模块定位/ },
   { id: 'DF-CONTRACT-034', stage: 'contract-content', level: 'note', summary: '「人读层」声明不在 §1 首行', re: /「人读层」声明不在 §1 首行/ },
   { id: 'DF-CONTRACT-035', stage: 'contract-content', level: 'note', summary: 'schema4 存量未标「人读层」', re: /\d+ 份 schema4 契约未标「人读层」/ },
+  // schema6：§9 退场 / §7 断言化（守护点+违反症状必填）。存量聚合提示的规则必须排在逐条硬规则之前
+  // （ruleFor 取首个命中；聚合消息里同时含「缺「违反症状」/「缺「守护点」」字样）。
+  { id: 'DF-CONTRACT-036', stage: 'contract-content', level: 'error', summary: 'schema6 契约仍含 §9 生产 SQL 章', re: /不得再含 §9 生产 SQL 章/ },
+  { id: 'DF-CONTRACT-041', stage: 'contract-content', level: 'note', summary: '存量契约 §9 仍登记 SQL（汇总提示）', re: /存量契约的 §9 仍登记 SQL/ },
+  { id: 'DF-CONTRACT-042', stage: 'contract-content', level: 'note', summary: '存量契约 §7 缺症状/守护点（汇总提示）', re: /存量契约 §7 共 \d+ 条缺/ },
+  { id: 'DF-CONTRACT-037', stage: 'contract-content', level: 'error', summary: '§7 不变量缺违反症状', re: /缺「违反症状」/ },
+  { id: 'DF-CONTRACT-038', stage: 'contract-content', level: 'error', summary: '§7 不变量缺守护点', re: /缺「守护点」/ },
+  { id: 'DF-CONTRACT-039', stage: 'contract-content', level: 'error', summary: '§7 守护点仅「人工」', re: /守护点不得只写「人工」/ },
+  { id: 'DF-CONTRACT-040', stage: 'contract-content', level: 'error', summary: '§7 守护点 SC 不存在', re: /守护点引用的 SC 不存在于/ },
 
   // 2.8 测试资产（验收 / 方案 / 主题 / 报告）
-  { id: 'DF-TEST-001', stage: 'test-content', level: 'error', summary: '测试验收缺失/SC 失配/ID 非法', re: /schema4 契约缺 测试\/验收\.md|测试\/验收\.md (?:缺|有 SC|索引表|SC ID|出现)/ },
+  { id: 'DF-TEST-001', stage: 'test-content', level: 'error', summary: '测试验收缺失/SC 失配/ID 非法', re: /契约缺 测试\/验收\.md|测试\/验收\.md (?:缺|有 SC|索引表|SC ID|出现)/ },
   { id: 'DF-TEST-002', stage: 'test-content', level: 'error', summary: '测试方案章节/索引/SC 覆盖问题', re: /测试\/方案\.md|测试\/.*_测试\.md 未被/ },
   { id: 'DF-TEST-003', stage: 'test-content', level: 'error', summary: '主题测试命名/哨兵/复制 SC/旧引用', re: /主题测试|测试\/.*_测试\.md/ },
-  { id: 'DF-TEST-004', stage: 'test-content', level: 'note', summary: '旧测试文档待迁移', re: /旧测试文档待迁移/ },
   { id: 'DF-TEST-005', stage: 'test-content', level: 'note', summary: '测试资产体量超预算', re: /测试\/验收\.md (?:单条|总量)|测试\/方案\.md 总量|测试\/.* >40KB/ },
   { id: 'DF-TEST-006', stage: 'test-content', level: 'note', summary: '测试资产哨兵落后', re: /哨兵落后/ },
   { id: 'DF-TEST-007', stage: 'test-content', level: 'note', summary: '测试报告命名不合规', re: /测试\/报告\/.*命名不符合/ },
@@ -129,9 +137,9 @@ const RULES = [
 
   // 3. 计划体检
   { id: 'DF-PLAN-001', stage: 'plan-health', level: 'error', summary: '计划无法解析', re: /计划无法解析/ },
+  { id: 'DF-PLAN-031', stage: 'plan-health', level: 'error', summary: '计划缺「计划形态」行', re: /计划缺「计划形态」行/ },
   { id: 'DF-PLAN-002', stage: 'plan-health', level: 'error', summary: '计划缺状态字段', re: /计划缺状态字段/ },
   { id: 'DF-PLAN-003', stage: 'plan-health', level: 'error', summary: '计划形态值无法识别', re: /计划形态值无法识别/ },
-  { id: 'DF-PLAN-031', stage: 'plan-health', level: 'note', summary: '旧格式计划迁移提示', re: /旧格式计划/ },
   { id: 'DF-PLAN-037', stage: 'plan-health', level: 'error', summary: '文档影响值无法识别', re: /文档影响值无法识别/ },
   { id: 'DF-PLAN-038', stage: 'plan-health', level: 'error', summary: '文档影响与增量不一致', re: /文档影响=无契约变更，但仍有/ },
   { id: 'DF-PLAN-039', stage: 'plan-health', level: 'error', summary: '无契约变更但合并状态不是无需合并', re: /文档影响=无契约变更，但合并状态/ },
@@ -161,7 +169,7 @@ const RULES = [
   { id: 'DF-PLAN-024', stage: 'plan-health', level: 'error', summary: '清单文件不在任何应用代码根下', re: /清单文件不在任何已登记应用代码根下/ },
   { id: 'DF-PLAN-025', stage: 'plan-health', level: 'error', summary: '清单文件落在本次不改的应用下', re: /清单文件落在表态/ },
   { id: 'DF-PLAN-026', stage: 'plan-health', level: 'note', summary: '清单文件所属应用未表态', re: /清单文件所属应用.*未在计划中表态/ },
-  { id: 'DF-PLAN-027', stage: 'plan-health', level: 'note', summary: 'SQL 行缺执行环境', re: /SQL 行缺「执行环境」/ },
+  { id: 'DF-PLAN-027', stage: 'plan-health', level: 'warn', summary: 'SQL 行缺执行环境（schema6 起为唯一来源）', re: /SQL 行缺「执行环境」/ },
   { id: 'DF-PLAN-028', stage: 'plan-health', level: 'error', summary: '已完成但存在未勾选任务', re: /存在未勾选任务/ },
   { id: 'DF-PLAN-029', stage: 'plan-health', level: 'error', summary: '同模块多份无主增量（I3）', re: /未回指主计划/ },
   { id: 'DF-PLAN-032', stage: 'plan-health', level: 'note', summary: '人工步骤/勾选行提示', re: /人工步骤|勾选框只留给|任务已全部勾选|空增量的计划/ },

@@ -1,7 +1,8 @@
 'use strict';
-/** `doc-framework migrate v4|v5|v6`：只读迁移报告（v4 语义层 / v5 测试目录化 + 九章 / v6 能力契约单命名 + schema3）。
+/** `doc-framework migrate v6|v7`：只读迁移报告（v6 能力契约单命名+RULE 编号 / v7 契约 schema6）。
  *  设计：迁移涉及“哪条规则属于能力契约/模块契约”的语义判断，**不做自动写入**；
- *  本命令只输出逐模块/逐能力契约动作清单，避免批量改错。 */
+ *  本命令只输出逐模块/逐能力契约动作清单，避免批量改错。
+ *  6.0.0 起只保留**仍被使用的迁移路径**（v4/v5 已随旧格式识别一并删除）。 */
 const fs = require('fs');
 const path = require('path');
 const env = require('../lib/env');
@@ -81,56 +82,43 @@ function legacyRefActions(docRoot) {
   return out;
 }
 
-function actionsFor(a, mod, docRoot, ver) {
+/** v7（6.0.0）：契约 schema6——删 §9 生产 SQL 章、§5 收敛为落点锚点、§7 改断言索引（守护点+违反症状必填）。 */
+function v7Actions(a, mod, docRoot) {
   const out = [];
-  const moduleDir = path.join(docRoot, plan.NAMES.zh.dirs.modules, mod);
-  const testDir = path.join(moduleDir, plan.NAMES.zh.dirs.tests);
-  const acceptance = path.join(testDir, plan.NAMES.zh.testAcceptance);
-  const testPlan = path.join(testDir, plan.NAMES.zh.testPlan);
-  const legacyTest = path.join(moduleDir, plan.NAMES.zh.legacyTest);
-  const legacyReports = path.join(moduleDir, plan.NAMES.zh.legacyTestReports);
-  const rootScript = path.join(moduleDir, plan.NAMES.zh.testScript);
-  let testEntries = [];
-  try {
-    if (fs.existsSync(testDir) && fs.statSync(testDir).isDirectory()) testEntries = fs.readdirSync(testDir);
-  } catch { /* unreadable: check 会报 */ }
-
-  // v5 = 4.0.0 测试目录化 + 九章；v4 保持原有“v4 语义层”动作，不混入 4.0.0 迁移。
-  if (ver === 'v5') {
-    if (!a.modern) out.push('升 4.0.0：契约 9 章；SC 迁 测试/验收.md；§8 换指针；删 §9；§10→§9');
-    if (a.modern && !fs.existsSync(acceptance)) out.push('补 测试/验收.md（SC 唯一事实源）');
-    if (fs.existsSync(legacyTest)) out.push('迁旧 测试.md：SC → 测试/验收.md；方案/用例 → 测试/方案.md、测试/{主题}_测试.md');
-    if (fs.existsSync(legacyReports)) out.push('迁旧 测试报告/ → 测试/报告/');
-    if (fs.existsSync(rootScript)) out.push('迁根 test.sh → 测试/test.sh');
-    if (testEntries.length && !fs.existsSync(testPlan) && testEntries.some(f => /_测试\.md$/.test(f))) {
-      out.push('补 测试/方案.md（主题测试的索引）');
+  if (a.schemaVersion >= 6) return out;
+  out.push('标记改为 <!-- contract-schema: 6 -->（docstruct 哨兵随框架版本）');
+  if (a.prevSchema && a.sSql) {
+    const rows = a.sSql.text.split('\n').filter(l => l.trim().startsWith('|') && /\.sql/i.test(l));
+    out.push(rows.length
+      ? `删 §9 生产 SQL 章（${rows.length} 行）：唯一来源改计划 §3「执行环境」列；「待执行」行先核对有无对应计划（没有 → 补计划，module-review #27），「已执行」行凭据在 git 不留档`
+      : '删 §9 生产 SQL 章（空表一并删除）');
+  }
+  const scope = plan.parseContractScope(docRoot, mod);
+  if (scope && scope.pairs.length) {
+    const hasWide = scope.pairs.some(p => p.kind === 'dir');
+    if (scope.pairs.length > 10 || hasWide) {
+      out.push(`§5 收敛为落点锚点（当前 ${scope.pairs.length} 个路径${hasWide ? '，含目录' : ''}）：私有目录 / 文件族 glob / 每应用 ≤2 入口文件；应用根与共享层目录（domain/、mapper/、api/{域}/）不得再登记；列名「文件位置」→「落点锚点」`);
+    } else {
+      out.push('§5 列名「文件位置」→「落点锚点」（路径本身可不动）');
     }
-    if (a.legacy) out.push('先对齐 9/10 章结构（当前非标准章节）');
-  } else if (a.legacy) {
-    out.push('先对齐 10 章结构（当前非标准章节）');
   }
-
-  if (!a.ownership.present) out.push('加所有权声明：本契约拥有 / 委托给 / 本契约不拥有');
-  if (a.ownership.delegates.some(d => d.exists === false)) out.push('修正不存在的“委托给”路径');
-  if (a.inv.numbered.length && !a.inv.invariants.length && !a.inv.traps.length) out.push('把 §7 编号条目迁为 7.1 INV 表');
-  if (a.inv.invariants.some(x => !new RegExp(`^INV-${mod}-\\d{2}$`).test(x.id))) out.push(`§7 不变量 ID → INV-${mod}-NN`);
-  if (a.inv.traps.length) out.push(`§7.2/TRAP 退场（${a.inv.traps.length} 条）：能写“不得/必须+违反症状”的转 INV，否则移应用规范/代码或删`);
-  if (a.historyHits.length) out.push(`清历史痕迹（${a.historyHits.length} 处）→ git/探索`);
-  if (a.sc.tableIds.some(id => /^#/.test(id)) || a.sc.bodyIds.some(id => !new RegExp(`^SC-${mod}-\\d{2}$`).test(id))) {
-    out.push(`§8.2 ID → SC-${mod}-NN，索引表与正文 1:1`);
+  const n = a.inv.invariants.length;
+  if (n) {
+    const missSym = a.inv.invariants.filter(x => x.symptomMissing).length;
+    const parts = [];
+    if (n > 10) parts.push(`分流 ${n} → ≤10（删 §3/§4/§5 已有事实 / 可测行为转 SC / 缺陷转计划 / 实现约定转应用规范）`);
+    if (missSym) parts.push(`${missSym} 条缺违反症状`);
+    parts.push('表头改「ID | 不变量（必须/不得）| 守护点 | 违反症状」（守护点=SC/代码/机器检查，人工只能附加）');
+    out.push(`§7 断言化：${parts.join('；')}`);
   }
-  if (a.sc.missingTable) out.push('补 §8.2 索引表（当前只有正文）');
-  if (a.scMismatch) out.push(`修 §8.2 表/正文失配（${a.scTable}/${a.scBodies}）`);
-  if (a.scSetMismatch && !a.scMismatch) out.push('修 §8.2 表/正文 ID 集合不一致');
-  if (a.s7Bytes > 15 * 1024) out.push(`§7 ${(a.s7Bytes / 1024).toFixed(1)}KB >15KB：上移能力契约/应用规范或压缩`);
-  if (a.totalBytes > 50 * 1024) out.push(`契约 ${(a.totalBytes / 1024).toFixed(1)}KB >50KB：先 audit 排序`);
   return out;
 }
+
 function migrate(argv = []) {
   const { flags, positionals, unknownFlags } = parseArgs(argv, ['--root'], ['--dry-run', '--write', '--json']);
-  if (unknownFlags.length) { console.log(`❌ 未识别选项：${unknownFlags.join(', ')}（用法：doc-framework migrate v4|v5|v6 [--dry-run] [--json] [--root <项目根>]）`); return 1; }
+  if (unknownFlags.length) { console.log(`❌ 未识别选项：${unknownFlags.join(', ')}（用法：doc-framework migrate v6|v7 [--dry-run] [--json] [--root <项目根>]）`); return 1; }
   const ver = positionals[0];
-  if (!['v4', 'v5', 'v6'].includes(ver)) { console.log('❌ 只支持：doc-framework migrate v4|v5|v6（只读迁移报告）'); return 1; }
+  if (!['v6', 'v7'].includes(ver)) { console.log('❌ 只支持：doc-framework migrate v6|v7（只读迁移报告）；v4/v5 已随旧格式识别一并删除'); return 1; }
   if (flags['--write']) {
     console.log(`❌ ${ver} 迁移不做自动写入：规则归属/SC 语义需要判断；`);
     console.log(`   请用 migrate ${ver} --dry-run 生成动作清单，按模块人工迁移，再用 check --strict + audit 验收。`);
@@ -178,7 +166,7 @@ function migrate(argv = []) {
     let text;
     try { text = fs.readFileSync(file, 'utf-8'); } catch { continue; }
     const a = contract.analyzeContract(text, { docRoot, moduleName: mod });
-    const actions = actionsFor(a, mod, docRoot, ver);
+    const actions = v7Actions(a, mod, docRoot);
     if (actions.length) rows.push({ module: mod, bytes: a.totalBytes, actions });
   }
   if (flags['--json']) { console.log(JSON.stringify({ version: ver, docRoot: docLabel, modules: rows }, null, 2)); return 0; }

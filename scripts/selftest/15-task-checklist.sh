@@ -96,10 +96,10 @@ else
   bad "计划模板 §4 缺登记行记法 / 准入判据，或残留勾选框 / 去向"
 fi
 CT25="$ROOT/templates/模块/{模块名}/契约.md.tpl"
-if grep -q "1) SQL" "$CT25" && grep -q "任务清单不产生本表" "$CT25"; then
-  ok "契约模板 §10 抬头：声明来源＝计划 §3 的「1) SQL」表（任务清单不产生本表）"
+if ! grep -q "生产环境 SQL 执行登记" "$CT25" && grep -q "生产 SQL 归计划" "$CT25"; then
+  ok "契约模板：§9 生产 SQL 已退场（schema6 八章，唯一来源＝计划 §3「执行环境」列）"
 else
-  bad "契约模板 §10 抬头未声明来源（§3 SQL 表）"
+  bad "契约模板仍含 §9 生产 SQL 章（schema6 已退场）"
 fi
 if grep -q "登记行" "$ROOT/skills/module-plan/SKILL.md" && grep -q "登记行" "$ROOT/skills/module-code/SKILL.md" \
   && grep -q "登记行" "$ROOT/skills/module-review/SKILL.md"; then

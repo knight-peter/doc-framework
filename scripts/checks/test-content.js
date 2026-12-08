@@ -1,7 +1,7 @@
 'use strict';
-/** check 阶段 2.8：测试资产健康（4.0.0 目录化）。
- *  schema4：测试/验收.md（SC 唯一事实源）+ 测试/方案.md（索引）+ 测试/{主题}_测试.md + 测试/报告/。
- *  schema2：旧 测试.md 仍可读，只做汇总迁移提示，不硬红。 */
+/** check 阶段 2.8：测试资产健康（测试目录化结构）。
+ *  两代契约（schema4/5/6）同一套测试资产：测试/验收.md（SC 唯一事实源）+ 测试/方案.md（索引）
+ *  + 测试/{主题}_测试.md + 测试/报告/。6.0.0 起不再识别更老的布局（旧 测试.md / 测试报告/ / 根 test.sh）。 */
 const fs = require('fs');
 const path = require('path');
 const plan = require('../lib/plan');
@@ -97,7 +97,7 @@ function stageTestContent(ctx, registry) {
         .filter(f => f.endsWith('.md') && f !== plan.NAMES.zh.testAcceptance && f !== plan.NAMES.zh.testPlan && !/_测试\.md$/.test(f));
     } catch { /* no dir */ }
 
-    if (a.modern) {
+    if (a.supported) {
       if (acceptanceText === null) continue;
       const acc = contract.analyzeAcceptance(acceptanceText, { moduleName: mod });
       const relAcc = relOf(docRoot, acceptancePath);
@@ -186,16 +186,7 @@ function stageTestContent(ctx, registry) {
         for (const old of text.match(/§7-\d+/g) || []) report(`主题测试出现旧 §7-n 引用「${old}」：${rel}`, true);
       }
 
-      // 旧路径/报告
-      if (fs.existsSync(path.join(moduleDir, plan.NAMES.zh.legacyTest))) {
-        report(`schema4 模块仍有旧 测试.md：${relOf(docRoot, path.join(moduleDir, plan.NAMES.zh.legacyTest))}——迁 测试/`, true);
-      }
-      if (fs.existsSync(path.join(moduleDir, plan.NAMES.zh.legacyTestReports))) {
-        report(`schema4 模块仍有旧 测试报告/：${relOf(docRoot, path.join(moduleDir, plan.NAMES.zh.legacyTestReports))}——迁 测试/报告/`, true);
-      }
-      if (fs.existsSync(path.join(moduleDir, plan.NAMES.zh.testScript))) {
-        report(`schema4 模块根仍有 test.sh：${relOf(docRoot, path.join(moduleDir, plan.NAMES.zh.testScript))}——迁 测试/test.sh`, true);
-      }
+      // 报告目录
       const reportDir = path.join(testDir, plan.NAMES.zh.testReports);
       if (fs.existsSync(reportDir)) {
         let entries = [];
@@ -216,28 +207,6 @@ function stageTestContent(ctx, registry) {
       }
       continue;
     }
-
-    // schema2：旧 测试.md 汇总扫描，不硬红
-    const legacyPath = path.join(moduleDir, plan.NAMES.zh.legacyTest);
-    if (!fs.existsSync(legacyPath)) continue;
-    const text = readText(legacyPath);
-    if (text === null) continue;
-    const rel = relOf(docRoot, legacyPath);
-    const t = contract.analyzeTestDoc(text, { moduleName: mod });
-    const refs = [...new Set(scRefs(text))];
-    const contractIds = new Set(a.sc.bodyIds);
-    const unknown = refs.filter(id => !contractIds.has(id));
-    const oldIds = text.match(/SC-\d+\b/g) || [];
-    const oldRefs = text.match(/§7-\d+/g) || [];
-    const heads = (text.match(/^##\s+\d+\./gm) || []).length;
-    const bits = [];
-    if (heads > 10) bits.push(`${heads} 个一级章节`);
-    if (oldIds.length) bits.push(`${oldIds.length} 处旧 SC 编号`);
-    if (oldRefs.length) bits.push(`${oldRefs.length} 处旧 §7-n`);
-    if (unknown.length) bits.push(`${unknown.length} 个 SC 无法在契约 §8.2 找到`);
-    if (headingHits(text).length) bits.push(`${headingHits(text).length} 个历史/执行/缺陷标题`);
-    if (t.totalBytes > 80 * 1024) bits.push(`总量 ${(t.totalBytes / 1024).toFixed(1)}KB`);
-    report(`旧测试文档待迁移：${rel}${bits.length ? `——${bits.join('；')}；` : '——'}迁 测试/验收.md + 方案.md + _测试.md`, false);
   }
   return { issues, notes };
 }

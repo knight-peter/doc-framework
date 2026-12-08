@@ -205,8 +205,8 @@ EOF
 H_JSON=$(run "$H" show doc-framework/模块/订单/计划/2025-08-01-旧格式.md --json 2>/dev/null)
 assert_json "$H_JSON" "d['shape'] is None and d['hasShapeLine'] is False" "头部字段：正文「计划形态：轻量」不改计划形态" "正文计划形态污染了头部解析"
 H_OUT=$(run "$H" check 2>&1); H_CODE=$?
-assert_exit "$H_CODE" "0" "旧格式计划（无「计划形态」行）：缺增量/表态只提示，不刷红" "旧格式计划被升级刷红（exit=${H_CODE}）"
-assert_grep "$H_OUT" "旧格式计划" "旧格式计划：给出 ℹ️ 迁移提示" "旧格式计划：未给迁移提示"
+assert_exit "$H_CODE" "1" "无「计划形态」行：硬报错（6.0.0 清场，旧格式不再宽容）" "无形态行未硬报（exit=${H_CODE}）"
+assert_grep "$H_OUT" "计划缺「计划形态」行" "无「计划形态」行：点名 DF-PLAN-031" "无形态行未点名"
 
 H2="$TMP/header-state"; mk_project "$H2"
 echo "# 订单契约" > "$H2/doc-framework/模块/订单/契约.md"
@@ -491,7 +491,7 @@ x
 EOF
 OUT_E=$(run "$R" list --explore 2>&1)
 grep -q "2025-06-02-权限模型v2" <<< "$OUT_E" && grep -q "进行中" <<< "$OUT_E"  && ok "list --explore：已定案在根目录显示为进行中" || bad "list --explore：漏列/位置错（已定案）"
-grep -q "已被 2025-06-02-权限模型v2.md" <<< "$OUT_E"  && ok "list --explore：已废弃(旧枚举)归一为已作废并显示 已被" || bad "list --explore：旧枚举 已废弃 未按别名识别"
+grep -q "2025-05-01-权限模型" <<< "$OUT_E" && ! grep -q "已被 2025-06-02-权限模型v2.md" <<< "$OUT_E"  && ok "list --explore：旧枚举 已废弃 不再归一（显示 未知，不显示 已被）" || bad "list --explore：旧枚举 已废弃 仍被识别"
 grep -q "共 5 份探索记录" <<< "$OUT_E"  && ok "list --explore：两侧目录并集计数正确（含无状态旧档）" || bad "list --explore：计数错误"
 grep -q "未知" <<< "$OUT_E"  && ok "list --explore：无状态头的旧记录显示 未知（降级不崩溃）" || bad "list --explore：旧记录未降级为 未知"
 run "$R" list --explore --state 已定案 2>/dev/null | grep -q "权限模型v2"  && ! run "$R" list --explore --state 已定案 2>/dev/null | grep -q "导出方案"  && ok "list --explore --state 过滤生效" || bad "list --explore --state 过滤失效"

@@ -163,8 +163,9 @@ function draftContractReport(root, arg) {
   // 目标位置可能写成"契约 §3.1 …"（中）或"contract §3.1 …"（英），两种都识别。
   // ★ 「总契约 §N」必须**先判**：`(契约|contract)\s*§\d` 是不加锚点的子串匹配，
   //   "总契约 §4 模块索引表" 会被它命中并误判成**模块契约** §4（模块索引表/应用拓扑都是总契约的章）。
-  // ★ 章节号 → 展示名取自 plan.CONTRACT_CHAPTERS（§2.4 映射表的机器侧单一来源）。
-  //   改这一处即可覆盖全书（§1–§9）；新增章节的同步纪律见设计文档 §4.2。
+  // ★ 章节号 → 展示名取自 plan.CONTRACT_CHAPTERS（§2.4 映射表的机器侧单一来源，当前章 §1–§8）；
+  //   已退场章（§9/§10 生产 SQL）由 plan.RETIRED_CHAPTERS 给出明确去向，不报「未识别」。
+  //   新增/退场章节的同步纪律见设计文档 §4.2。
   const chapterOf = t => {
     const s = String(t || '');
     if (/总契约|root contract/i.test(s)) return '总契约（§3 应用拓扑 / §4 模块索引表（含依赖列）/ §5 依赖全景图）';
@@ -174,9 +175,11 @@ function draftContractReport(root, arg) {
     // 容忍「契约.md §4」这种写法人：去掉 `.md` 再匹配章节号（人写目标位置时常带文件名）。
     const noMd = s.replace(/\.md\b/gi, '');
     const m = noMd.match(/(?:契约|contract)\s*§\s*(\d+)/i);
-    if (m && Number(m[1]) === 10) return plan.CONTRACT_CHAPTERS[9]; // 旧计划把 SQL 写成 §10
-    if (m && Number(m[1]) === 8) return '契约 §8 测试与验证 → 测试/验收.md'; // §8 是指针，SC 正文在测试文档
-    return m && plan.CONTRACT_CHAPTERS[Number(m[1])] ? plan.CONTRACT_CHAPTERS[Number(m[1])] : '（未识别 → 人工定位）';
+    if (!m) return '（未识别 → 人工定位）';
+    const n = Number(m[1]);
+    if (n === 8) return '契约 §8 测试与验证 → 测试/验收.md'; // §8 是指针，SC 正文在测试文档
+    if (plan.RETIRED_CHAPTERS[n]) return plan.RETIRED_CHAPTERS[n]; // 旧计划把 SQL 写成 §9/§10（已退场）
+    return plan.CONTRACT_CHAPTERS[n] || '（未识别 → 人工定位）';
   };
   console.log(`[draft-contract] ${pp.rel}`);
   console.log(`模块：${pp.module}｜状态：${pp.state || '未知'}${pp.isFirstBuild ? '｜首次建模计划（合并增量的 create 分支）' : ''}`);

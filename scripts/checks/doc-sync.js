@@ -55,7 +55,7 @@ function stageDocSync(ctx, registry) {
     if (dirty === null) { skipped.push(`${mod}（git status 调用失败）`); continue; }
     if (dirty.trim()) { skipped.push(`${mod}（文档有未提交改动，先提交再判定）`); continue; }
     // 基线由 `git log` 从 HEAD 现算 → 必然是 HEAD 祖先，rebase 不会让它失效
-    // §5「文件位置」可能是**应用根相对**（`views/order/…`）也可能是**仓库根相对**
+    // §5「落点锚点」可能是**应用根相对**（`views/order/…`）也可能是**仓库根相对**
     // （`services/order/src/…`）——两种真实写法都存在。判定：已以应用根开头 → 原样用；
     // 否则拼上应用根。拿错基准 = pathspec 匹配不到任何文件 → 检查静默失效。
     const specs = [];
@@ -63,7 +63,9 @@ function stageDocSync(ctx, registry) {
     for (const pr of scope.pairs) {
       const r = appRootOf(pr.app);
       if (r == null) { noRoot.add(pr.app); continue; }
-      specs.push(r === '.' || pr.path === r || pr.path.startsWith(`${r}/`) ? pr.path : `${r}/${pr.path}`);
+      const full = r === '.' || pr.path === r || pr.path.startsWith(`${r}/`) ? pr.path : `${r}/${pr.path}`;
+      // glob 锚点（含 `*`）需要 pathspec 魔法才按通配展开；目录/文件锚点保持字面前缀
+      specs.push(pr.kind === 'glob' ? `:(glob)${full}` : full);
     }
     if (!specs.length) { skipped.push(`${mod}（§5 无可解析的文件位置）`); continue; }
     const out = gitRun(root, ['log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', `${base}..HEAD`, '--', ...specs]);

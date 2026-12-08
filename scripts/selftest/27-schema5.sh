@@ -14,22 +14,22 @@ python3 "$ROOT/scripts/selftest-render-fixture.py" "$ROOT" "$R27" >/dev/null 2>&
 
 CON="$R27/doc-framework/模块/order/契约.md"
 ACC="$R27/doc-framework/模块/order/测试/验收.md"
-assert_grep "$(cat "$CON")" 'contract-schema: 5' '渲染：契约模板为 schema5' '渲染：契约模板不是 schema5'
+assert_grep "$(cat "$CON")" 'contract-schema: 6' '渲染：契约模板为 schema6' '渲染：契约模板不是 schema6'
 
 # ── 34.1 / 34.2 schema5 正例 ──
 OUT=$(run "$R27" check 2>&1)
-assert_ngrep "$OUT" '契约章节结构异常（当前 .*；schema2 应为 10 章' 'schema5：不误判 legacy' "schema5：误判 legacy（${OUT}）"
+assert_ngrep "$OUT" '契约章节结构不支持' 'schema6：不误判结构异常' "schema6：误判结构异常（${OUT}）"
 assert_ngrep "$OUT" 'SC 唯一事实源）：doc-framework/模块/order/契约.md' 'schema5：不误报缺验收' "schema5：误报缺验收（${OUT}）"
 assert_ngrep "$OUT" 'schema5 契约 §1 缺「人读层」' 'schema5：人读层合规不报警' 'schema5：误报人读层缺失'
 
 OUT=$(run "$R27" audit --module order 2>&1)
 assert_grep "$OUT" '1/2' 'audit：schema5 仍统计 SC（未静默漏检）' 'audit：schema5 被静默跳过'
 
-# ── 34.3 schema4 ↔ schema5 行为一致 ──
+# ── 34.3 schema4 ↔ schema5 行为一致（均为存量 9 章；渲染产物是 schema6 8 章，对两者都是"章节数不符"）──
 python3 - "$CON" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-open(p, 'w', encoding='utf-8').write(s.replace('contract-schema: 5', 'contract-schema: 4'))
+open(p, 'w', encoding='utf-8').write(s.replace('contract-schema: 6', 'contract-schema: 4'))
 PY
 run "$R27" check 2>&1 | grep '❌' | sed 's/doc-framework\/模块\/order\/契约.md//' > "$TMP/s27-schema4.txt"
 python3 - "$CON" <<'PY'
@@ -43,6 +43,12 @@ if diff -q "$TMP/s27-schema4.txt" "$TMP/s27-schema5.txt" >/dev/null; then
 else
   bad "schema4/schema5：❌ 集合分叉（$(diff "$TMP/s27-schema4.txt" "$TMP/s27-schema5.txt" | tr '\n' ' ')）"
 fi
+# 复原为 schema6（后续 34.4 用例基于渲染产物）
+python3 - "$CON" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p, encoding='utf-8').read()
+open(p, 'w', encoding='utf-8').write(s.replace('contract-schema: 5', 'contract-schema: 6'))
+PY
 
 # ── 34.4 人读层声明级别 ──
 cp "$CON" "$TMP/s27-con.bak"

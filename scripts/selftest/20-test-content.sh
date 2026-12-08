@@ -117,7 +117,7 @@ cat > "$D/doc-framework/模块/订单/测试/接口层_测试.md" <<'EOT'
 | T1 | SC-订单-01 | A | 请求 `/list` ⇒ 200 |
 EOT
 OUT=$(run "$D" check)
-assert_ngrep "$OUT" 'schema4 契约 §8 只能是指针' 'schema4 正例：§8 无 SC 不报错' 'schema4 正例：误报 §8 残留 SC'
+assert_ngrep "$OUT" '契约 §8 只能是指针' 'schema4 正例：§8 无 SC 不报错' 'schema4 正例：误报 §8 残留 SC'
 assert_ngrep "$OUT" '测试/验收.md 索引表/正文数量不一致' 'schema4 正例：验收 1:1 不报失配' 'schema4 正例：误报验收失配'
 
 # 27.2 契约 §8 残留 SC
@@ -129,7 +129,7 @@ s=s.replace('## 8. 测试与验证\n>', '## 8. 测试与验证\n| ID | 场景 |\
 open(p,'w',encoding='utf-8').write(s)
 PY
 OUT=$(run "$D" check)
-assert_grep "$OUT" 'schema4 契约 §8 只能是指针' '契约 §8 残留 SC：点名' '契约 §8 残留 SC：未点名'
+assert_grep "$OUT" '契约 §8 只能是指针' '契约 §8 残留 SC：点名' '契约 §8 残留 SC：未点名'
 cp "$D/contract.bak" "$D/doc-framework/模块/订单/契约.md"
 
 # 27.3 验收表/正文失配 + 27.4 主题复制 WHEN/THEN + 27.8 方案缺 SC
@@ -158,7 +158,7 @@ cp "$D/topic.bak" "$D/doc-framework/模块/订单/测试/接口层_测试.md"
 # 27.5 缺 测试/验收.md
 mv "$D/doc-framework/模块/订单/测试/验收.md" "$D/acc.moved"
 OUT=$(run "$D" check)
-assert_grep "$OUT" 'schema4 契约缺 测试/验收.md' '缺 测试/验收.md：点名' '缺 测试/验收.md：未点名'
+assert_grep "$OUT" '契约缺 测试/验收.md' '缺 测试/验收.md：点名' '缺 测试/验收.md：未点名'
 mv "$D/acc.moved" "$D/doc-framework/模块/订单/测试/验收.md"
 
 # 27.6 孤儿主题 + 27.7 非 _测试.md 命名
@@ -275,7 +275,7 @@ cp "$D/doc-framework/模块/订单/测试/验收.md" "$D/acc.empty.bak"
 : > "$D/doc-framework/模块/订单/测试/验收.md"
 OUT=$(run "$D" check)
 assert_grep "$OUT" '测试/验收.md 缺 SC 索引/正文' '空验收：报缺 SC' '空验收：未报缺 SC'
-assert_ngrep "$OUT" 'schema4 契约缺 测试/验收.md' '空验收：不误报缺文件' '空验收：误报缺文件'
+assert_ngrep "$OUT" '契约缺 测试/验收.md' '空验收：不误报缺文件' '空验收：误报缺文件'
 cp "$D/acc.empty.bak" "$D/doc-framework/模块/订单/测试/验收.md"
 
 # 27.16 四级历史标题也要抓

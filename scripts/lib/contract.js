@@ -5,23 +5,23 @@
  * 纪律：
  *   - 只读、不抛异常；解析失败返回空字段，由上层的 rules 决定级别；
  *   - 不依赖应用技术栈/代码，只读 Markdown 文本；
- *   - 兼容存量格式：schema 2 = 10 章（§9 变更记录 + §10 SQL）；schema 3 = 9 章（§8 指针 + §9 SQL）；
- *     旧结构（无编号 `## 应用落点`）/ §7 的 `### 7.x` 子节 / SC 表用数字或 `SC-*` 首列。
+ *   - **只认两代结构**（6.0.0 起，无更老格式兼容——历史格式由老版本框架负责）：
+ *     schema 6 = 现行（8 章：§9 SQL 退场、§5 落点锚点、§7 守护点+违反症状必填）；
+ *     schema 4/5 = 上一代（9 章含 §9 生产 SQL）——读完即迁的对象，迁移完成后删除本档。
  */
 const fs = require('fs');
 const path = require('path');
 
 const SECTION_TITLES = {
-  1: ['模块定位', '业务定位'],
-  2: ['边界约定', '依赖与数据流', '领域模型'],
-  3: ['数据模型', '状态机'],
-  4: ['接口概览', '接口约定', 'API 接口', 'API 约定'],
+  1: ['模块定位'],
+  2: ['边界约定'],
+  3: ['数据模型'],
+  4: ['接口概览'],
   5: ['应用落点'],
-  6: ['标杆参考', '前端页面'],
-  7: ['不变量', '不变量与陷阱', '特殊约定与陷阱'],
+  6: ['标杆参考'],
+  7: ['不变量'],
   8: ['测试与验证'],
-  9: ['生产环境 SQL 执行登记'],
-  10: ['生产环境 SQL 执行登记'],
+  9: ['生产环境 SQL 执行登记'], // 仅上一代（schema 4/5）
 };
 
 /** 去掉代码围栏与行内代码，避免把示例/代码里的日期当历史痕迹。 */
@@ -76,59 +76,59 @@ function tableRows(sectionText) {
   return rows;
 }
 
-/** §7 的 INV/TRAP 表；无表时退化到编号条目（存量格式）。 */
-function parseInvariants(section7) {
-  if (!section7) return { invariants: [], traps: [], numbered: [], maxItemBytes: 0 };
-  const rows = tableRows(section7.text);
-  const invariants = [];
-  const traps = [];
-  for (const cells of rows) {
-    const id = (cells[0] || '').trim();
-    if (/^INV-/.test(id)) invariants.push({ id, rule: cells[1] || '', symptom: cells[2] || '', ref: cells[3] || '' });
-    if (/^TRAP-/.test(id)) traps.push({ id, phenomenon: cells[1] || '', cause: cells[2] || '', avoid: cells[3] || '' });
-  }
-  // 存量：`1. **...**` 或 `### 7.x` 子节；只在**没有 INV/TRAP 表**时用于计数/体量，
-  // 避免把整张 7.1 表（20 行）误算成“单条 5KB”。
-  const numbered = [];
-  const lines = section7.text.split('\n');
-  const hasTable = invariants.length > 0 || traps.length > 0;
-  if (!hasTable) {
-    for (let i = 0; i < lines.length; i++) {
-      if (/^\d+\.\s+/.test(lines[i]) || /^###\s+7\.\d+/.test(lines[i])) numbered.push(i);
-    }
-  }
-  let maxItemBytes = 0;
-  if (!hasTable) {
-    for (let k = 0; k < numbered.length; k++) {
-      const start = numbered[k];
-      const end = k + 1 < numbered.length ? numbered[k + 1] : lines.length;
-      maxItemBytes = Math.max(maxItemBytes, Buffer.byteLength(lines.slice(start, end).join('\n'), 'utf8'));
-    }
-  } else {
-    for (const cells of rows) {
-      const id = (cells[0] || '').trim();
-      if (!/^(?:INV|TRAP)-/.test(id)) continue;
-      maxItemBytes = Math.max(maxItemBytes, Buffer.byteLength(cells.join(' | '), 'utf8'));
-    }
-  }
-  return { invariants, traps, numbered, maxItemBytes };
+/** §7 的 INV 表（6.0.0 起只认 INV 表：TRAP 已退场、编号条目兼容已删除）。 */
+/** §7 单元格的"空"口径：`—` / `-` / `–` / 空串 一律视为未填写。 */
+const BLANK_CELL_RE = /^(?:—|-|–|)$/;
+function isBlankCell(s) { return BLANK_CELL_RE.test(String(s || '').trim()); }
+
+/** 守护点分析（schema6 §7 第三列）：拆分并列项（、`，,；;` 与 `/`），识别四类守护与 SC 引用。 */
+function guardAnalysis(guard) {
+  const g = String(guard || '').trim();
+  if (isBlankCell(g)) return { guardMissing: true, guardHumanOnly: false, guardScIds: [] };
+  const tokens = g.split(/[、，,；;/]+/).map(s => s.trim()).filter(Boolean);
+  const guardHumanOnly = tokens.length > 0 && tokens.every(t => /^人工[：:]/.test(t));
+  const guardScIds = [...g.matchAll(/SC-[^\s|，、；/]+/g)].map(m => m[0]);
+  return { guardMissing: false, guardHumanOnly, guardScIds };
 }
 
-/** §8.2 的索引表 + Scenario 正文；兼容首列为数字（存量）或 SC-*（v4）。 */
+function parseInvariants(section7, opts = {}) {
+  if (!section7) return { invariants: [], maxItemBytes: 0 };
+  const rows = tableRows(section7.text);
+  const invariants = [];
+  for (const cells of rows) {
+    const id = (cells[0] || '').trim();
+    // schema6 表：ID | 不变量 | 守护点 | 违反症状；上一代（schema4/5）表：ID | 规则 | 违反症状 | 关联接口
+    if (!/^INV-/.test(id)) continue;
+    const guard = opts.schema6 ? (cells[2] || '') : '';
+    const symptom = opts.schema6 ? (cells[3] || '') : (cells[2] || '');
+    invariants.push({
+      id,
+      rule: cells[1] || '',
+      symptom,
+      ref: opts.schema6 ? '' : (cells[3] || ''),
+      guard,
+      symptomMissing: isBlankCell(symptom),
+      ...guardAnalysis(guard),
+    });
+  }
+  let maxItemBytes = 0;
+  for (const cells of rows) {
+    const id = (cells[0] || '').trim();
+    if (!/^INV-/.test(id)) continue;
+    maxItemBytes = Math.max(maxItemBytes, Buffer.byteLength(cells.join(' | '), 'utf8'));
+  }
+  return { invariants, maxItemBytes };
+}
+
+/** SC 索引表 + Scenario 正文（`测试/验收.md` 整份文件，或用于检测上一代契约 §8 残留 SC）。 */
 function parseScenarios(section8, moduleName) {
   if (!section8) return { tableIds: [], bodyIds: [], missingTable: false, empty: true };
-  const lines = section8.text.split('\n');
-  let start = 0;
-  const idx = lines.findIndex(l => /^###\s+8\.2/.test(l));
-  if (idx >= 0) start = idx;
-  const sub = lines.slice(start).join('\n');
+  const sub = section8.text;
   const tableIds = [];
   for (const cells of tableRows(sub)) {
     const c0 = (cells[0] || '').trim();
     const mSc = c0.match(/^(SC-[A-Za-z0-9\u4e00-\u9fa5_-]+)$/);
-    const mNum = c0.match(/^(\d+)$/);
     if (mSc) tableIds.push(mSc[1]);
-    else if (mNum) tableIds.push(`#${mNum[1]}`);
   }
   const bodyIds = [...sub.matchAll(/^####\s+Scenario:\s*(SC-[^\s]+)/gm)].map(m => m[1]);
   const empty = tableIds.length === 0 && bodyIds.length === 0;
@@ -183,26 +183,27 @@ function analyzeContract(text, opts = {}) {
   const s5 = findSection(sections, 5);
   const s7 = findSection(sections, 7);
   const s8 = findSection(sections, 8);
-  // schema 版本数值化。**三档阈值不同，不要合并成一个"新结构"布尔**：
-  //   ≥3：§9 存生产 SQL（九章结构）；≥4：§8 只留指针、SC 在 测试/验收.md；≥5：§1 人读层。
-  // 下一版模板升级只改阈值，不再加 schema6/schema7 布尔。
+  // schema 版本：**只认两代**——`cur`（≥6，现行 8 章）与 `prev`（4/5，上一代 9 章）；
+  // 无标记 / ≤3 / 跳号版本一律「结构不支持」，不再逐版本兼容。
   const schemaMatch = /<!--\s*contract-schema:\s*(\d+)\b/.exec(text);
   const schemaVersion = schemaMatch ? Number(schemaMatch[1]) : 0;
-  const newSchema = schemaVersion >= 3;
-  const modern = schemaVersion >= 4;
-  const next = schemaVersion >= 5;
-  const schema4 = schemaVersion === 4;
-  const schema3 = schemaVersion === 3;
-  const schema2 = schemaVersion === 2;
-  // schema 3/4/5：SQL 在 §9；schema 2：SQL 在 §10（§9 是变更记录指针）
-  const sqlNum = newSchema ? 9 : 10;
-  const sSql = findSection(sections, sqlNum);
-  const sqlOk = !!sSql && /生产环境\s*SQL|SQL\s*执行登记/.test(String(sSql.title));
+  const schema6 = schemaVersion >= 6;
+  const prevSchema = schemaVersion === 4 || schemaVersion === 5;
+  const supported = schema6 || prevSchema;
+  const next = schemaVersion >= 5; // §1「人读层」硬要求（schema4 只汇总提示）
+  // 上一代：SQL 在 §9；现行：无 SQL 章
+  const sqlNum = prevSchema ? 9 : null;
+  const sSql = sqlNum ? findSection(sections, sqlNum) : null;
+  // schema6 仍残留 §9 SQL 章 → 结构错误（contract-content 报）
+  const s9 = findSection(sections, 9);
+  const schema6LeftoverSql = schema6 && !!s9 && /生产环境\s*SQL|SQL\s*执行登记/.test(String(s9.title));
   const chapterCount = sections.filter(s => s.num).length;
-  const legacy = !sections.some(s => s.num === 7 && !String(s.title).includes('变更记录'))
-    || !sqlOk;
-  const inv = parseInvariants(s7);
-  // schema 4/3 的 §8 只应是指针；这里仍解析，供 check 判断“是否残留 SC”
+  const expectedChapters = schema6 ? 8 : (prevSchema ? 9 : 0);
+  // 结构不合规/不支持（下游统一报"章节结构异常"；上一代缺 §9 由章节数判据兜底）
+  const legacy = !supported
+    || (prevSchema && !sections.some(s => s.num === 7));
+  const inv = parseInvariants(s7, { schema6 });
+  // 上一代的 §8 只应是指针；这里仍解析，供 check 判断“是否残留 SC”
   const sc = parseScenarios(s8, opts.moduleName);
   const ownership = parseOwnership(text, sections, opts.docRoot);
   const head = headerText(text, sections);
@@ -246,12 +247,13 @@ function analyzeContract(text, opts = {}) {
     isPlatform,
     v4,
     schemaVersion,
-    schema2,
-    schema3,
-    schema4,
-    newSchema,
-    modern,
-    next,
+    supported,
+    prevSchema,
+    modern: supported,  // 两代契约都要求 测试/验收.md（SC 唯一事实源）
+    next,               // ≥5：§1「人读层」硬要求（schema4 只汇总提示）
+    schema6,
+    expectedChapters,
+    schema6LeftoverSql,
     sqlNum,
     sSql,
     chapterCount,
@@ -279,45 +281,6 @@ function analyzeAcceptance(text, opts = {}) {
   return { sc, scTable, scBodies, scMismatch, scSetMismatch, scDup, empty: sc.empty, maxScBytes, totalBytes };
 }
 
-/** 测试文档 §1（验收场景）解析：SC 表/正文 1:1、§2+ 是否复述 WHEN/THEN。 */
-function analyzeTestDoc(text, opts = {}) {
-  const sections = splitSections(text);
-  const s1 = findSection(sections, 1);
-  const sc = parseScenarios(s1, opts.moduleName);
-  const rest = sections.filter(s => s.num && s.num >= 2).map(s => s.text).join('\n');
-  const totalBytes = Buffer.byteLength(String(text || ''), 'utf8');
-  const scBytes = s1 ? s1.bytes : 0;
-  const scParts = s1 ? s1.text.split(/^####\s+Scenario:/m).slice(1) : [];
-  const maxScBytes = scParts.reduce((m, part) => Math.max(m, Buffer.byteLength('#### Scenario:' + part, 'utf8')), 0);
-  const scTable = sc.tableIds.length;
-  const scBodies = sc.bodyIds.length;
-  const scMismatch = (scTable > 0 || scBodies > 0) && scTable !== scBodies;
-  const tableSet = new Set(sc.tableIds);
-  const bodySet = new Set(sc.bodyIds);
-  const scSetMismatch = (scTable > 0 || scBodies > 0)
-    && (tableSet.size !== bodySet.size || [...tableSet].some(id => !bodySet.has(id)));
-  const scDup = tableSet.size !== sc.tableIds.length || bodySet.size !== sc.bodyIds.length;
-  return {
-    sections,
-    s1,
-    sc,
-    scTable,
-    scBodies,
-    scMismatch,
-    scSetMismatch,
-    scDup,
-    empty: sc.empty,
-    whenThen: (rest.match(/\*\*(?:WHEN|THEN)\*\*/g) || []).length,
-    scBytes,
-    maxScBytes,
-    totalBytes,
-  };
-}
-
-function readContract(file) {
-  try { return fs.readFileSync(file, 'utf-8'); } catch { return null; }
-}
-
 module.exports = {
   stripCode,
   splitSections,
@@ -328,8 +291,6 @@ module.exports = {
   parseOwnership,
   historyHits,
   analyzeContract,
-  analyzeTestDoc,
   analyzeAcceptance,
-  readContract,
   SECTION_TITLES,
 };

@@ -30,10 +30,7 @@ const NAMES = {
     moduleApi: '接口.md',
     testAcceptance: '验收.md',
     testPlan: '方案.md',
-    testScript: 'test.sh',
     testReports: '报告',
-    legacyTest: '测试.md',
-    legacyTestReports: '测试报告',
     modulePlanDir: '计划',
     archiveDir: '归档',
     typeFrontend: '规范/类型-前端.md',
@@ -88,7 +85,14 @@ const CONTRACT_CHAPTERS = {
   6: '契约 §6 标杆参考',
   7: '契约 §7 不变量',
   8: '契约 §8 测试与验证',
-  9: '契约 §9 生产环境 SQL 执行登记',
+};
+
+/** 已退场章节（schema6 起契约删 §9：生产 SQL 唯一来源改计划 §3「执行环境」列）。
+ *  不并入 CONTRACT_CHAPTERS——它与契约模板章节标题有一致性守卫（selftest §10），
+ *  退场章没有模板对应物；但旧计划的增量行仍可能写「契约 §9 / §10」，chapterOf 用它给出明确去向。 */
+const RETIRED_CHAPTERS = {
+  9: '契约 §9 生产 SQL（schema6 已退场 → 归计划 §3「执行环境」列，勿写契约）',
+  10: '契约 §10 生产 SQL（schema2 旧章号；schema6 已退场 → 归计划 §3）',
 };
 
 // ══ 提交信息 trailer（凭据归 git；追溯与判据载体）══
@@ -301,21 +305,22 @@ function splitRowKeepTicks(row) {
   return cells.slice(1, -1);
 }
 
-/** 「文件位置」列的表头写法（主匹配）；匹配不到时退回宽匹配。 */
-const SCOPE_PATH_COL_STRICT = /文件位置|文件路径|落点文件|落点路径/;
+/** 「落点锚点」列的表头写法（主匹配；schema6 起叫「落点锚点」，存量契约多为「文件位置」）；匹配不到时退回宽匹配。 */
+const SCOPE_PATH_COL_STRICT = /落点锚点|文件位置|文件路径|落点文件|落点路径/;
 const SCOPE_PATH_COL_LOOSE = /文件|路径/;
 
 /**
- * 从契约 §5 原文提取「文件位置」列 → { pairs, paths }。
- * 用途："文档是否落后"检查的 pathspec。
- * **pairs = [{ app, path }]**：§5 的文件位置是**相对各应用代码根**写的（如 `views/order/…`），
+ * 从契约 §5 原文提取「落点锚点」列 → { pairs, paths }。
+ * 用途："文档是否落后"检查的 pathspec、§5 存在性核对、map 反查。
+ * **pairs = [{ app, path, kind, anchor }]**：§5 的锚点是**相对各应用代码根**写的（如 `views/order/…`），
  * 必须带上该行的应用标识，由调用方按档案「应用清单」拼成仓库根相对路径——
  * 直接拿裸路径当 git pathspec 会匹配不到任何文件，让检查**静默失效**。
  * 提取规则（plan/2026-10-14 方案 §2.3）：
- *   1. 按**表头列名**定位「文件位置」列（不写死列序——设计文档 §6.6 的教训）；
+ *   1. 按**表头列名**定位「落点锚点」（schema6）/「文件位置」（存量）列（不写死列序——设计文档 §6.6 的教训）；
  *   2. 取单元格内反引号包裹的 token；无反引号则取整格；
  *   3. 归一：去掉 `…`/`...`、去掉尾部 `/`、丢弃含 `{` 的占位；
- *   4. 一格多路径按 `、`/`,`/`，` 切分（**不按空白切**，避免把含空格的路径切碎）。
+ *   4. 一格多路径按 `、`/`,`/`，` 切分（**不按空白切**，避免把含空格的路径切碎）；
+ *   5. `kind`：以 `/` 结尾 → `dir`（目录锚点）；含 `*` → `glob`（文件族锚点）；否则 → `file`（入口文件/存量路径）。
  */
 function scopePathsFromSection(sec) {
   const lines = String(sec || '').split(/\r?\n/);
@@ -341,12 +346,14 @@ function scopePathsFromSection(sec) {
       const ticks = [...cell.matchAll(/`([^`\n]+)`/g)].map(m => m[1].trim()).filter(Boolean);
       const tokens = ticks.length ? ticks : [cell.replace(/`/g, '').trim()];
       for (const piece of tokens) {
-        for (let tok of piece.split(/[、，,]/)) {
-          tok = tok.trim().replace(/…+$/, '').replace(/\.{3,}$/, '').replace(/\/+$/, '').trim();
+        for (const raw0 of piece.split(/[、，,]/)) {
+          const anchor = raw0.trim().replace(/…+$/, '').replace(/\.{3,}$/, '').trim();
+          const kind = /\/$/.test(anchor) ? 'dir' : anchor.includes('*') ? 'glob' : 'file';
+          const tok = anchor.replace(/\/+$/, '').trim();
           if (!tok || tok.includes('{') || tok === '—' || tok === '-') continue;
           if (!paths.includes(tok)) paths.push(tok);
           // line = 该行在 **§5 节内的 1-based 行号**（`map` 输出用；转文件绝对行号由调用方加标题偏移）
-          if (app && !app.includes('{')) pairs.push({ app, path: tok, line: i });
+          if (app && !app.includes('{')) pairs.push({ app, path: tok, kind, anchor, line: i });
         }
       }
     }
@@ -517,7 +524,7 @@ function tableRows(sectionText) {
  * 两个只用于提示的标记：
  *   - `misplacedHuman`：**勾选行**正文以 `【人工·…】` 开头（矛盾写法：AI 勾不了的活却给了勾选框）；
  *   - 登记行**不解析 `去向` 之类的字段**：任务清单只服务本计划的实施，不承担跨文档索引职责——
- *     生产待执行 SQL 的长期家是计划 §3 的 `生产+开发` 标注 + 契约 SQL 章（schema4 §9 / schema2 §10，见设计文档 §8.1）。
+ *     生产待执行 SQL 的唯一来源是计划 §3 的 `生产+开发` 标注（schema6 起契约不再登记 SQL 章，见设计文档 §8.1）。
  *
  * @returns {{total, done, open[], items[], humanRows[], misplacedHuman[]}}
  *   `total/done/open/items` **只统计勾选行**（`items[i] = {id, done, text, misplacedHuman}`）；
@@ -815,9 +822,10 @@ function parseFileList(content) {
 }
 
 /** §3「1) SQL」子表的「执行环境」列 → Map<归一化路径, '生产+开发' | '仅开发' | null>。
- *  为什么需要它：**只有"执行环境含生产"的 SQL 才该登记契约 SQL 章（schema4 §9 / schema2 §10）**（生产发布时要人工再执行一遍）；
- *  「仅开发」的造数/修数脚本不随上线执行。没有这一列时二者在计划里无法区分 ⇒ 契约 SQL 章会被误登记。
- *  `check` 据本函数给 ℹ️（不硬报错：存量计划的旧三列表格只提示、不拦）。
+ *  为什么需要它：**只有"执行环境含生产"的 SQL 才随上线执行**——schema6 起契约不再登记生产 SQL，
+ *  本列就是生产 SQL 的唯一来源（`list --prod-sql` 据此现算待上线清单）；
+ *  「仅开发」的造数/修数脚本不随上线执行。没有这一列时二者无法区分 ⇒ 待上线清单会被污染。
+ *  `check` 对缺标注给 ⚠️（存量计划的旧三列表格由 migrate 清单提示补齐）。
  *  降级：找不到 SQL 子节 / 无表格行 → 空 Map（不抛异常）。 */
 function parseSqlEnv(content) {
   const out = new Map();
@@ -940,9 +948,9 @@ function parsePlan(root, planPath) {
   const stateRaw = stateM ? stateM[1].replace(/[（(].*$/, '').trim() : '';
   const state = stateRaw.startsWith('{') ? null : normalizeState(stateRaw);
 
-  // 计划形态：完整（默认，八节齐全）/ 轻量（只表态+清单+任务，可选节可标"无"）
+  // 计划形态：完整（八节齐全）/ 轻量（只表态+清单+任务，可选节可标"无"）——模板必填行。
   // 只认行首那一个取值——模板 `> 计划形态：完整（**轻量**形态只保留…）` 的括注里也含"轻量"，不能用 includes 判定。
-  // hasShapeLine 区分“没写”（旧计划，按完整处理、缺节只提示）与“写了但值认不出”（硬错，见 check）。
+  // hasShapeLine 区分“没写”（check 硬报：形态行是必填）与“写了但值认不出”（硬错，见 check）。
   const shapeFlds = reEscape(NAMES.zh.fldShape);
   const shapeM = headerBlock.match(new RegExp(`^[ \\t]*>?[ \\t]*${fldPat(shapeFlds)}[：:]\\s*([^\\s（(]+)`, 'm'));
   const hasShapeLine = !!shapeM;
@@ -1151,8 +1159,8 @@ function listPlans(root, docRoot) {
   return plans.sort((a, b) => (a.subject < b.subject ? 1 : -1));
 }
 
-// ══ 11. 契约 §9 回链凭据解析：不实现 ══
-// §9 是指针节，凭据与留痕归 git trailer；"漏回写"由 check 的「文档落后检查」判定（stageDocSync）。
+// ══ 11. 生产 SQL 待上线清单：由 `list --prod-sql` 按本文件的 parseSqlEnv + git 事实现算（不落盘）══
+//  schema6 起契约不再登记 SQL 章；"是否已上线"由发布 tag（`prod-*`）与提交信息 trailer 推导。
 
 // 阈值类魔数集中在此（改动只影响判定，不影响任何输出文案）
 const EXIST_MOSTLY_RATIO = 0.5;        // moduleImplementationProxy：清单文件已存在过半 → 疑似存量模块
@@ -1190,8 +1198,8 @@ function parseDocstructVersion(content) {
  * 纪律对齐模板 `templates/探索/YYYY-MM-DD-{主题}.md.tpl` 头部：
  *   - 容忍 markdown 加粗（`> **状态**：已定案`），与计划解析器的 fldPat 口径一致；
  *   - 只读**文件头前 15 行**的引用行，正文永不参与解析；
- *   - 「状态」人读但 `list --explore` 需要聚合它——枚举：探索中 / 已定案 / 已使用 / 已作废，
- *     旧写法「已废弃」按数据兼容别名归一为「已作废」（只用于读，写新文档一律用新枚举）；
+ *   - 「状态」人读但 `list --explore` 需要聚合它——枚举：探索中 / 已定案 / 已使用 / 已作废
+ *     （只认这一套词表，旧写法不识别——读不出就显示「未知」）；
  *   - 头部缺失/未识别 → state='未知'，照常列出（探索记录不参与 check 硬校验，这里也降级不抛错）。
  */
 function parseExplorationHeader(filePath, fileName, archived) {
@@ -1209,8 +1217,8 @@ function parseExplorationHeader(filePath, fileName, archived) {
   const rawState = grab('状态');
   let state = '未知';
   if (rawState) {
-    const m = rawState.match(/(探索中|已定案|已使用|已作废|已废弃)/);
-    state = m ? (m[1] === '已废弃' ? '已作废' : m[1]) : '未知';
+    const m = rawState.match(/(探索中|已定案|已使用|已作废)/);
+    state = m ? m[1] : '未知';
   }
   return {
     subject: fileName.replace(/\.md$/, ''),
@@ -1266,6 +1274,7 @@ module.exports = {
   isInitialized,
   NAMES,
   CONTRACT_CHAPTERS,
+  RETIRED_CHAPTERS,
   TRAILERS,
   TRAILER_NO_CHANGE,
   TRAILER_NO_CHANGE_RE,

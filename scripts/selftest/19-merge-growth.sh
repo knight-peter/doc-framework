@@ -31,8 +31,8 @@ cat > "$D/doc-framework/能力/工作流契约.md" <<'EOT'
 EOT
 
 cat > "$D/doc-framework/模块/订单/契约.md" <<'EOT'
-<!-- doc-framework:docstruct 3.1.1 | 文档结构版本 -->
-<!-- contract-schema: 2 | 契约语义层 -->
+<!-- doc-framework:docstruct 4.1.1 | 文档结构版本 -->
+<!-- contract-schema: 4 | 9 章 -->
 # 订单模块契约
 > 模块形态：业务-CRUD ｜ 主责服务：svc-order
 > **本契约拥有**：订单状态机
@@ -58,19 +58,25 @@ cat > "$D/doc-framework/模块/订单/契约.md" <<'EOT'
 |---|---|---|---|
 | INV-订单-01 | 规则A | 错误A | `/list` |
 ## 8. 测试与验证
-### 8.2 关键验收场景
-| ID | 场景短名 | 对应接口 |
-|---|---|---|
-| SC-订单-01 | 列表 | `/list` |
-#### Scenario: SC-订单-01 列表
-- **WHEN** 请求
-- **THEN** 200
-## 9. 变更记录
-见 git。
-## 10. 生产环境 SQL 执行登记
+> 验收场景 `SC-订单-NN` 的唯一事实源：`模块/订单/测试/验收.md`（由 /module-doc 维护；/module-test 只读）。
+## 9. 生产环境 SQL 执行登记
 | 日期 | 所属服务 | 文件 | 影响摘要 | 状态 |
 |---|---|---|---|---|
 | — | — | — | 无 | — |
+EOT
+mkdir -p "$D/doc-framework/模块/订单/测试"
+cat > "$D/doc-framework/模块/订单/测试/验收.md" <<'EOT'
+# 订单验收场景
+<!-- doc-framework:docstruct 4.1.1 | 文档结构版本 -->
+<!-- test-schema: 1 | 验收场景唯一事实源 -->
+> 本文件整体是 SC 的唯一事实源。
+## 验收场景
+| ID | 场景短名 | 关联 INV | 对应接口 |
+|:--:|----------|----------|----------|
+| SC-订单-01 | 列表 | INV-订单-01 | `/list` |
+#### Scenario: SC-订单-01 列表
+- **WHEN** 请求
+- **THEN** 200
 EOT
 
 CONTRACT="$D/doc-framework/模块/订单/契约.md"

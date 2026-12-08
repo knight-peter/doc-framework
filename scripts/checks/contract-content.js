@@ -73,6 +73,10 @@ function stageContractContent(ctx, registry) {
 
   const modules = listModules(docRoot);
   let legacyHumanLayer = 0; // schema4 存量未标「人读层」的份数（只汇总一条，不逐份刷）
+  let legacySym = 0;        // 存量契约 §7 缺「违反症状」的条数（汇总一条 note）
+  let legacyGuard = 0;      // 存量契约 §7 缺「守护点」的条数（同上）
+  const legacySqlMods = []; // 存量契约 §9 仍登记 SQL 行的模块
+  let legacySqlRows = 0;
   for (const mod of modules) {
     const file = path.join(docRoot, plan.NAMES.zh.dirs.modules, mod, plan.NAMES.zh.moduleContract);
     const text = readText(file);
@@ -84,13 +88,16 @@ function stageContractContent(ctx, registry) {
     const testText = fs.existsSync(testPath) ? readText(testPath) : null;
 
     if (a.legacy) {
-      report(`契约章节结构异常（当前 ${a.chapterCount} 章；schema2 应为 10 章，schema4 应为 9 章且含 §9 生产 SQL）：${rel}——先对齐模板`, hard);
+      report(`契约章节结构不支持（当前 ${a.chapterCount} 章、` + (a.schemaVersion ? `contract-schema: ${a.schemaVersion}` : '无 schema 标记')
+        + `；只认两代：schema4/5 = 9 章含 §9，schema6 = 8 章无 §9）：${rel}——先对齐模板（migrate v7）`, hard);
     }
-    if (a.schema3) {
-      report(`契约使用未发布的 schema3（测试.md §1）：${rel}——4.0.0 只支持 schema4（测试/验收.md）；先按 v5 迁移`, true);
+    if (a.schema6LeftoverSql) {
+      report(`schema6 契约不得再含 §9 生产 SQL 章（已退场，SQL 唯一来源是计划 §3「执行环境」列）：${rel}——整章删除`, true);
     }
-    if (a.newSchema && a.chapterCount !== 9) {
-      report(`schema3/4 契约应为 9 章（当前 ${a.chapterCount} 章）：${rel}——删 §9 变更记录、§10→§9`, true);
+    if (a.supported && a.chapterCount !== a.expectedChapters) {
+      report(a.schema6
+        ? `schema6 契约应为 8 章（当前 ${a.chapterCount} 章）：${rel}——删 §9 生产 SQL`
+        : `schema4/5 契约应为 9 章（当前 ${a.chapterCount} 章）：${rel}——对齐上一代结构（含 §9 生产 SQL）`, true);
     }
 
     if (a.ownership.present) {
@@ -114,52 +121,64 @@ function stageContractContent(ctx, registry) {
         const m = id.match(/^INV-(.+?)-\d{2}$/);
         if (!m || m[1] !== mod) report(`契约 §7 ID 不是「INV-${mod}-NN」：${rel} → ${id}`, hard);
       }
+      // §7 守护点/违反症状：schema6 硬校验；上一代（schema4/5）只累计，循环后一条汇总 note（不逐份刷屏）
+      const missSym = a.inv.invariants.filter(x => x.symptomMissing).map(x => x.id);
+      const missGuard = a.inv.invariants.filter(x => x.guardMissing).map(x => x.id);
+      const humanOnly = a.inv.invariants.filter(x => !x.guardMissing && x.guardHumanOnly).map(x => x.id);
+      if (a.schema6) {
+        if (missSym.length) {
+          report(`契约 §7 有 ${missSym.length} 条不变量缺「违反症状」：${rel} → ${missSym.slice(0, 5).join('、')}${missSym.length > 5 ? ' 等' : ''}——写不出可观测坏结果的条目不是不变量（删 / 转 SC / 转计划 / 转应用规范）`, true);
+        }
+        if (missGuard.length) {
+          report(`契约 §7 有 ${missGuard.length} 条不变量缺「守护点」：${rel} → ${missGuard.slice(0, 5).join('、')}${missGuard.length > 5 ? ' 等' : ''}——守护点四选一：SC / 代码 / 机器检查（人工只能附加）`, true);
+        }
+        if (humanOnly.length) {
+          report(`契约 §7 守护点不得只写「人工」：${rel} → ${humanOnly.join('、')}——没有 SC/代码/机器守护的条目不该进 §7`, true);
+        }
+      // 守护点引用的 SC 必须存在于 测试/验收.md（缺验收文件由上面的判据负责，不重复报）
+        const scIds = [...new Set(a.inv.invariants.flatMap(x => x.guardScIds))];
+        if (scIds.length && testText !== null) {
+          const t = contract.analyzeAcceptance(testText, { moduleName: mod });
+          const known = new Set([...t.sc.tableIds, ...t.sc.bodyIds]);
+          const missing = scIds.filter(id => !known.has(id));
+          if (missing.length) report(`契约 §7 守护点引用的 SC 不存在于 测试/验收.md：${rel} → ${missing.join('、')}`, true);
+        }
+      } else {
+        legacySym += missSym.length;
+        legacyGuard += missGuard.length;
+      }
     } else if (hard) {
       report(`v4 契约 §7 缺 INV 表：${rel}`, true);
     }
 
-    if (a.inv.traps.length) {
-      if (a.schema2 || a.newSchema) {
-        report(`新契约出现 TRAP-*（§7.2 已退场）：${rel} → ${a.inv.traps.map(x => x.id).join('、')}——转 INV 或移应用规范/代码`, true);
-      } else {
-        notes.push(`ℹ️ 存量契约含 TRAP-*（迁移期兼容）：${rel} → ${a.inv.traps.length} 条，按 D9 转 INV/移出`);
-      }
-    }
-    if (a.inv.invariants.length > 20) report(`契约 §7 不变量 ${a.inv.invariants.length} 条 >20：${rel}——上移能力契约/应用规范或删历史`, false);
+    const invLimit = a.schema6 ? 10 : 20; // schema6 收紧到 10（守护点必填后，装不下说明内容不属于本模块）
+    if (a.inv.invariants.length > invLimit) report(`契约 §7 不变量 ${a.inv.invariants.length} 条 >${invLimit}：${rel}——上移能力契约/应用规范或删历史`, false);
     if (a.inv.maxItemBytes > 800) report(`契约 §7 单条 ${a.inv.maxItemBytes}B >800：${rel}——在写机制/历史，不是在写规则`, false);
-    if (a.s7Bytes > 15 * 1024) report(`契约 §7 ${(a.s7Bytes / 1024).toFixed(1)}KB >15KB：${rel}——先分类/上移/压缩`, false);
+    const s7Limit = a.schema6 ? 6 : 15;
+    if (a.s7Bytes > s7Limit * 1024) report(`契约 §7 ${(a.s7Bytes / 1024).toFixed(1)}KB >${s7Limit}KB：${rel}——先分类/上移/压缩`, false);
     if (a.totalBytes > 50 * 1024) report(`契约总量 ${(a.totalBytes / 1024).toFixed(1)}KB >50KB：${rel}`, false);
 
-    if (a.modern) {
+    // 上一代（schema 4/5）§9 仍登记 SQL 行 → 循环后汇总一条 note（schema6 无本章，由章节数判据管）
+    if (a.prevSchema && a.sSql) {
+      const sqlRows = a.sSql.text.split('\n').filter(l => l.trim().startsWith('|') && /\.sql/i.test(l));
+      if (sqlRows.length) { legacySqlMods.push(mod); legacySqlRows += sqlRows.length; }
+    }
+
+    if (a.supported) {
       if (testText === null) {
-        report(`schema4 契约缺 测试/验收.md（SC 唯一事实源）：${rel}`, true);
+        report(`契约缺 测试/验收.md（SC 唯一事实源）：${rel}`, true);
       } else {
         const t = contract.analyzeAcceptance(testText, { moduleName: mod });
-        if (t.empty) report(`schema4 契约的 测试/验收.md 缺 SC 索引/正文：${rel}`, true);
-        if (t.scSetMismatch && !t.scMismatch) report(`schema4 契约的 测试/验收.md 索引表/正文 ID 集合不一致：${rel}（表 ${t.scTable} / 正文 ${t.scBodies}）`, true);
+        if (t.empty) report(`契约的 测试/验收.md 缺 SC 索引/正文：${rel}`, true);
+        if (t.scSetMismatch && !t.scMismatch) report(`契约的 测试/验收.md 索引表/正文 ID 集合不一致：${rel}（表 ${t.scTable} / 正文 ${t.scBodies}）`, true);
       }
       if (a.scInContract) {
-        report(`schema4 契约 §8 只能是指针，发现 SC 表/正文：${rel}（表 ${a.scTable} / 正文 ${a.scBodies}）——SC 迁 测试/验收.md`, true);
+        report(`契约 §8 只能是指针，发现 SC 表/正文：${rel}（表 ${a.scTable} / 正文 ${a.scBodies}）——SC 迁 测试/验收.md`, true);
       }
       const s8Text = a.s8 ? a.s8.text : '';
       if (!/测试\/验收\.md/.test(s8Text)) {
-        report(`schema4 契约 §8 指针未指向「测试/验收.md」：${rel}`, true);
+        report(`契约 §8 指针未指向「测试/验收.md」：${rel}`, true);
       }
-    } else if (a.schema3) {
-      // schema3 已在上方报“未发布”；其 SC 在旧 测试.md §1，不按 schema2/schema4 的 §8 规则重复报。
-    } else if (a.sc.empty) {
-      if (hard) report(`v4 契约 §8.2 无 SC 索引表/正文：${rel}`, true);
-    } else {
-      if (a.sc.missingTable) report(`契约 §8.2 有 SC 正文但无索引表：${rel}（${a.scBodies} 个正文）`, hard);
-      if (a.scMismatch) report(`契约 §8.2 索引表/正文数量不一致：${rel}（表 ${a.scTable} / 正文 ${a.scBodies}）`, hard);
-      if (a.scSetMismatch && !a.scMismatch) report(`契约 §8.2 索引表/正文 ID 集合不一致：${rel}（表 ${a.scTable} / 正文 ${a.scBodies}）`, true);
-      if (a.scDup) report(`契约 §8.2 ID 重复：${rel}`, true);
-      if (hard) {
-        for (const id of a.sc.bodyIds) {
-          if (!new RegExp(`^SC-${mod}-\\d{2}$`).test(id)) report(`契约 §8.2 正文 ID 不是「SC-${mod}-NN」：${rel} → ${id}`, true);
-        }
-      }
-      if (!a.newSchema) notes.push(`ℹ️ SC 仍在契约 §8.2（schema2）：${rel}——迁入 测试/验收.md 后升 schema4`);
     }
 
     const refs = (text.match(/§7-\d+/g) || []).length;
@@ -193,7 +212,7 @@ function stageContractContent(ctx, registry) {
           issues.push(`⚠️ schema5 契约 §1 缺「人读层」声明行：${rel}——首行补「> 人读层：……实施时跳过，写/审契约时必读」`);
         }
       }
-    } else if (a.modern) {
+    } else if (a.supported) {
       legacyHumanLayer++;
     }
 
@@ -233,6 +252,12 @@ function stageContractContent(ctx, registry) {
 
   if (legacyHumanLayer) {
     notes.push(`ℹ️ ${legacyHumanLayer} 份 schema4 契约未标「人读层」——重渲染即可（本期不做迁移）`);
+  }
+  if (legacySym || legacyGuard) {
+    notes.push(`ℹ️ 存量契约 §7 共 ${legacySym} 条缺「违反症状」、${legacyGuard} 条缺「守护点」（schema6 起两列必填、硬校验）；存量不集中清理——下次 /module-doc 触点按新表头收敛`);
+  }
+  if (legacySqlMods.length) {
+    notes.push(`ℹ️ ${legacySqlMods.length} 份存量契约的 §9 仍登记 SQL（共 ${legacySqlRows} 行）：schema6 起本章已退场——生产 SQL 唯一来源是计划 §3「执行环境」列，待上线清单跑 doc-framework list --prod-sql；下次 /module-doc 触点清空本节（含「已执行」历史行，凭据在 git）`);
   }
 
   return { issues, notes };

@@ -16,6 +16,41 @@ function normRel(p) {
   return String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
 }
 
+/** 文件族锚点（glob）→ 正则。只支持 `**`（跨目录）与 `*`（段内）——锚点语法刻意保持最小集，
+ *  文档里不写 git pathspec 魔法（`:(glob)` 由工具侧拼）。 */
+function globRe(pat) {
+  let re = '';
+  for (let i = 0; i < pat.length; i++) {
+    const c = pat[i];
+    if (c === '*') {
+      if (pat[i + 1] === '*') {
+        re += '.*'; i++;
+        if (pat[i + 1] === '/') i++; // `**/` 也匹配零层目录
+      } else re += '[^/]*';
+    } else if (c === '?') re += '[^/]';
+    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp('^' + re + '$');
+}
+
+/** 锚点命中判定（统一入口：lookup / uncovered / map --module 共用）。
+ *  dir=前缀；glob=正则；file=精确或前缀（存量契约的文件落点历史上按前缀用，保持兼容）。 */
+function anchorMatches(repoPath, kind, file) {
+  if (!repoPath) return false;
+  if (kind === 'glob') return globRe(repoPath).test(file);
+  return file === repoPath || file.startsWith(repoPath + '/');
+}
+
+/** git 跟踪文件全集（仓库根相对）。失败返回 null（调用方降级，不抛栈）。 */
+function gitFiles(root) {
+  try {
+    const out = execFileSync('git', ['ls-files', '-z'], {
+      cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    });
+    return out.split('\0').filter(Boolean);
+  } catch { return null; }
+}
+
 /**
  * §5 路径归一为**仓库根相对**：与 `checks/contract-health.js` 同口径——
  * 已以本应用根开头 → 原样用；明确以**另一个**应用根开头 → 按仓库根相对；否则拼本应用根。
@@ -47,6 +82,7 @@ function collectScopes(docRoot, registry) {
         app: pair.app,
         appRoot: app ? app.root : '',
         path: normRel(pair.path),
+        kind: pair.kind || 'file',
         repoPath: repoPathOf(pair, app || { id: pair.app, root: '.' }, registry),
         line: pair.line || 0,
         contract: scope.contractPath,
@@ -58,8 +94,8 @@ function collectScopes(docRoot, registry) {
 
 /**
  * 反查：一个路径归哪个模块管。
- * 匹配规则 = 双向前缀（文件落在目录落点下 / 目录包含某落点）；**最深优先**，同深度多命中全部返回
- * （交叉覆盖本身就是信号，不替用户裁决）。
+ * 匹配规则：目录/文件锚点 = 双向前缀（文件落在目录落点下 / 目录包含某落点）；glob 锚点 = 正则命中；
+ * **最深优先**，同深度多命中全部返回（交叉覆盖本身就是信号，不替用户裁决）。
  * @returns {{target, app, matches: Array}}
  */
 function lookup(relPath, docRoot, registry) {
@@ -68,9 +104,9 @@ function lookup(relPath, docRoot, registry) {
   const hits = [];
   for (const s of scopes) {
     if (!s.repoPath) continue;
-    const hit = target === s.repoPath
-      || target.startsWith(s.repoPath + '/')
-      || s.repoPath.startsWith(target + '/');
+    const hit = s.kind === 'glob'
+      ? globRe(s.repoPath).test(target)
+      : (target === s.repoPath || target.startsWith(s.repoPath + '/') || s.repoPath.startsWith(target + '/'));
     if (hit) hits.push({ ...s, depth: s.repoPath.length });
   }
   const appOfFile = plan.matchApp(registry || [], target);
@@ -88,7 +124,6 @@ function lookup(relPath, docRoot, registry) {
  */
 function uncovered(root, docRoot, registry, opts = {}) {
   const scopes = collectScopes(docRoot, registry);
-  const prefixes = scopes.map(s => s.repoPath).filter(Boolean);
   const docRel = normRel(path.relative(root, docRoot));
   const skip = f => f === 'AGENTS.md' || (docRel && (f === docRel || f.startsWith(docRel + '/')));
   const apps = (registry || []).filter(a => !opts.app || a.id === opts.app);
@@ -107,7 +142,7 @@ function uncovered(root, docRoot, registry, opts = {}) {
   }
   if (!gitOk) return { ok: false, reason: 'not-git' };
   const files = [...seen].filter(f => !skip(f));
-  const covered = files.filter(f => prefixes.some(p => f === p || f.startsWith(p + '/')));
+  const covered = files.filter(f => scopes.some(s => s.repoPath && anchorMatches(s.repoPath, s.kind, f)));
   const coveredSet = new Set(covered);
   const missing = files.filter(f => !coveredSet.has(f));
   const dirCount = new Map();
@@ -120,4 +155,4 @@ function uncovered(root, docRoot, registry, opts = {}) {
   return { ok: true, total: files.length, covered: covered.length, uncovered: missing, dirs };
 }
 
-module.exports = { collectScopes, lookup, uncovered, repoPathOf, normRel };
+module.exports = { collectScopes, lookup, uncovered, repoPathOf, normRel, globRe, anchorMatches, gitFiles };

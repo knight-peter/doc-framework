@@ -5,8 +5,7 @@
  * 覆盖：
  *   - skill 安装：目标目录、marker、per-skill 版本、幽灵/缺失 skill；
  *   - AGENTS.md：永久段标记、核心纪律、接入引导残留；
- *   - 文档体系：文档根 / 四份全局文档、结构版本哨兵、中文数字章号、契约 §9 旧表、
- *     `archive/` 旧归档目录、英文根残留、无「计划形态」行的旧计划。
+ *   - 文档体系：文档根 / 四份全局文档、结构版本哨兵、契约 schema 代数（4/5 = 上一代 → 提示 migrate v7）。
  *
  * 级别：error 影响退出码；warn/note 只报告。`--json` 输出 {ok, version, root, docRoot, checks}。
  */
@@ -115,54 +114,22 @@ function collect(root) {
     if (sentinel && sentinel.version && behind(sentinel.version, env.VERSION)) {
       add('upgrade', 'note', `结构版本落后：${rel}（${sentinel.version} < ${current}）——按设计文档 §9.3 人工对齐`);
     }
-    if (/^##\s*[一二三四五六七八九十]+、/m.test(content)) {
-      add('upgrade', 'note', `一级章号仍是中文数字：${rel}（应改为 ## N. 标题）`);
-    }
   }
 
-  // 模块契约：中文章号 / §9 旧表
+  // 模块契约：上一代 schema（4/5）→ 提示 migrate v7（6.0.0 起更老格式不再识别，由 check 硬报）
   const modulesDir = path.join(docRoot, plan.NAMES.zh.dirs.modules);
+  let prevCount = 0;
   for (const mod of listDirs(modulesDir)) {
     const contractPath = path.join(modulesDir, mod, plan.NAMES.zh.moduleContract);
     if (!fs.existsSync(contractPath)) continue;
     const content = safeRead(contractPath);
     if (content === null) continue;
-    if (/^##\s*[一二三四五六七八九十]+、/m.test(content)) {
-      add('upgrade', 'note', `模块契约一级章号仍是中文数字：${mod}`);
-    }
-    const sec9 = plan.mdSection(content, '变更记录');
-    if (sec9 && /\|\s*(日期|来源)\s*\|/.test(sec9)) {
-      add('upgrade', 'note', `契约 §9 仍是旧变更记录表：${mod}（历史归 git，按 §9.3 P0-2 删表）`);
-    }
-    if (fs.existsSync(path.join(modulesDir, mod, plan.NAMES.zh.legacyTest))) {
-      add('upgrade', 'note', `模块仍是旧测试资产：${mod}/测试.md（4.0.0 迁 测试/验收.md + 方案.md + _测试.md）`);
-    }
-    if (fs.existsSync(path.join(modulesDir, mod, plan.NAMES.zh.legacyTestReports))) {
-      add('upgrade', 'note', `模块仍是旧报告目录：${mod}/测试报告/（4.0.0 迁 测试/报告/）`);
-    }
-    if (fs.existsSync(path.join(modulesDir, mod, plan.NAMES.zh.testScript))) {
-      add('upgrade', 'note', `模块根仍有 test.sh：${mod}（4.0.0 迁 测试/test.sh）`);
-    }
+    const m = /<!--\s*contract-schema:\s*(\d+)\b/.exec(content);
+    if (m && Number(m[1]) >= 4 && Number(m[1]) < 6) prevCount++;
   }
-
-  // 旧归档目录 / 英文根
-  const legacyArchive = [
-    path.join(docRoot, plan.NAMES.zh.dirs.plans, 'archive'),
-    ...listDirs(modulesDir).map(m => path.join(modulesDir, m, plan.NAMES.zh.modulePlanDir, 'archive')),
-  ].filter(p => fs.existsSync(p));
-  if (legacyArchive.length) add('upgrade', 'note', `发现英文归档目录 archive/（应 git mv 到 归档/）：${legacyArchive.map(p => path.relative(root, p)).join('、')}`);
-  for (const oldRoot of ['doc-framework-en', 'docs-framework']) {
-    if (fs.existsSync(path.join(root, oldRoot))) add('upgrade', 'warn', `发现旧英文文档根 ${oldRoot}/（应人工迁移到 doc-framework/）`);
+  if (prevCount) {
+    add('upgrade', 'note', `${prevCount} 份契约仍是上一代 schema（4/5，9 章含 §9）——行动作清单：doc-framework migrate v7`);
   }
-
-  // 无「计划形态」行的旧计划（v2.9 及更早）
-  let noShape = 0;
-  for (const pp of plan.collectPlanPaths(docRoot)) {
-    try {
-      if (!plan.parsePlan(root, pp).hasShapeLine) noShape++;
-    } catch { /* 解析失败由 check 报 */ }
-  }
-  if (noShape) add('upgrade', 'note', `${noShape} 份在途计划没有「计划形态」行（v2.9 及更早；新计划请补，旧计划不拦）`);
 
   return checks;
 }

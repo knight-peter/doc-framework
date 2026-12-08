@@ -171,4 +171,4 @@ function install(projectRoot, { onLog } = {}) {
   return { root: projectRoot, initialized, targets, onboarding };
 }
 
-module.exports = { isInitialized, installSkills, installOnboarding, install };
+module.exports = { install };

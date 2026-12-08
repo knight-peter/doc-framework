@@ -27,7 +27,7 @@ function analyzeModule(docRoot, mod) {
   const a = contract.analyzeContract(text, { docRoot, moduleName: mod });
   const refs = (text.match(/§7-\d+/g) || []).length;
   const findings = [];
-  // schema4：SC 在 测试/验收.md；schema2：仍在契约 §8.2
+  // schema4/5/6：SC 都在 测试/验收.md
   let scTable = a.scTable;
   let scBodies = a.scBodies;
   let scMissingTable = a.sc.missingTable;
@@ -40,11 +40,11 @@ function analyzeModule(docRoot, mod) {
   let testReports = 0;
   let testReportBytes = 0;
   let testBytes = 0;
-  if (a.modern) {
+  if (a.supported) {
     let testText = null;
     try { testText = fs.readFileSync(testPath, 'utf-8'); } catch { /* missing */ }
     if (testText === null) {
-      findings.push('schema4 缺 测试/验收.md');
+      findings.push('缺 测试/验收.md');
       scTable = 0; scBodies = 0; scMissingTable = false; scMismatch = false; scDup = false;
     } else {
       const t = contract.analyzeAcceptance(testText, { moduleName: mod });
@@ -53,7 +53,7 @@ function analyzeModule(docRoot, mod) {
       if (t.empty) findings.push('测试/验收.md 缺 SC');
       testBytes += t.totalBytes;
     }
-    if (a.scInContract) findings.push('schema4 契约 §8 残留 SC');
+    if (a.scInContract) findings.push('契约 §8 残留 SC');
     try {
       const topicNames = fs.readdirSync(testDir).filter(f => /_测试\.md$/.test(f));
       testTopics = topicNames.length;
@@ -72,10 +72,17 @@ function analyzeModule(docRoot, mod) {
   if (!a.ownership.present) findings.push('缺所有权声明');
   for (const d of a.ownership.delegates) if (d.exists === false) findings.push(`委托文件不存在：${d.rel}`);
   if (a.historyHits.length) findings.push(`${a.historyHits.length} 处历史痕迹`);
-  if (a.inv.invariants.length > 20) findings.push(`不变量 ${a.inv.invariants.length} >20`);
-  if (a.inv.traps.length) findings.push(`TRAP ${a.inv.traps.length} 条（${a.newSchema ? '新契约禁止' : '迁移期，按 D9 转 INV/移出'}）`);
+  const invLimit = a.schema6 ? 10 : 20;
+  if (a.inv.invariants.length > invLimit) findings.push(`不变量 ${a.inv.invariants.length} >${invLimit}`);
+  if (a.schema6) {
+    const missSym = a.inv.invariants.filter(x => x.symptomMissing).length;
+    const missGuard = a.inv.invariants.filter(x => x.guardMissing).length;
+    if (missSym) findings.push(`§7 缺违反症状 ${missSym} 条`);
+    if (missGuard) findings.push(`§7 缺守护点 ${missGuard} 条`);
+  }
   if (a.inv.maxItemBytes > 800) findings.push(`单条 ${a.inv.maxItemBytes}B >800`);
-  if (a.s7Bytes > 15 * 1024) findings.push(`§7 ${(a.s7Bytes / 1024).toFixed(1)}KB >15KB`);
+  const s7Limit = a.schema6 ? 6 : 15;
+  if (a.s7Bytes > s7Limit * 1024) findings.push(`§7 ${(a.s7Bytes / 1024).toFixed(1)}KB >${s7Limit}KB`);
   if (a.totalBytes > 50 * 1024) findings.push(`总量 ${(a.totalBytes / 1024).toFixed(1)}KB >50KB`);
   if (scMissingTable) findings.push('SC 有正文无索引表');
   if (scMismatch) findings.push(`SC 表/正文 ${scTable}/${scBodies}`);
@@ -90,7 +97,6 @@ function analyzeModule(docRoot, mod) {
     s7Bytes: a.s7Bytes,
     s7Share: a.s7Share,
     inv: a.inv.invariants.length,
-    traps: a.inv.traps.length,
     maxItem: a.inv.maxItemBytes,
     history: a.historyHits.length,
     scTable,

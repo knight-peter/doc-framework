@@ -57,20 +57,9 @@ function resolveRoot(rootArg = null, cwd = process.cwd()) {
   return docDir ? path.dirname(docDir) : path.resolve(cwd);
 }
 
-/**
- * 安装器用的项目根：npm/pnpm 生命周期里 `INIT_CWD` = 执行安装的项目根；
- * 无 `INIT_CWD` 时回退 cwd。
- * @returns {string} 绝对路径
- */
-function installRoot() {
-  return path.resolve(process.env.INIT_CWD || process.cwd());
-}
-
 module.exports = {
   PKG_ROOT,
   VERSION,
-  DOC_ROOT_NAME,
   findUp,
   resolveRoot,
-  installRoot,
 };
